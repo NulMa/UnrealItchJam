@@ -37,6 +37,7 @@ docs/
   quality-bar.md        플레이테스트에서 얻은 품질 기준 (검수 체크리스트)
   resources.md          참고 링크 (공식 문서, 튜토리얼, 알려진 이슈)
   agent-skill-guide.md  Claude Code 에이전트·스킬 구성 가이드
+  token-context.md      토큰 절약·컨텍스트 관리 (2026-11 공식 문서 기준)
 Game/                   UE 프로젝트 (테마 발표 후 생성)
 ```
 
