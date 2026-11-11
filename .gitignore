@@ -1,0 +1,28 @@
+# Unreal Engine generated
+Binaries/
+DerivedDataCache/
+Intermediate/
+Saved/
+Build/
+Packaged/
+.vs/
+.vscode/
+.idea/
+*.sln
+*.suo
+*.opensdf
+*.sdf
+*.VC.db
+*.VC.opendb
+
+# Plugin build outputs
+Plugins/*/Binaries/
+Plugins/*/Intermediate/
+
+# Local secrets / env
+.env
+*.env.local
+
+# Large raw source assets (keep locally, not in git)
+RawAssets/
+*.blend1
