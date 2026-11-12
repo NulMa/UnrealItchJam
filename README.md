@@ -32,6 +32,7 @@
 
 ```
 docs/
+  handoff.md            데스크톱 인수인계 (새 세션은 여기부터)
   setup.md              환경·MCP·레포·제출 체크리스트
   ai-3d-asset-tools.md  Meshy/Tripo 등 3D 생성 툴 현황과 API
   quality-bar.md        플레이테스트에서 얻은 품질 기준 (검수 체크리스트)
