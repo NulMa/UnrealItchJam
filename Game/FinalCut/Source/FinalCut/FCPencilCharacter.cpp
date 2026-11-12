@@ -579,6 +579,7 @@ void AFCPencilCharacter::Tick(float DeltaTime)
 	bool bNearBoss = false;
 	FVector BossC = Loc;
 	if (Boss.IsValid()) { BossC = Boss->GetBodyCenter(); bNearBoss = !Boss->IsDormant() && FMath::Abs(BossC.X - Loc.X) < 2500.f; }
+	UpdateStageSpots(RealDt, Boss.IsValid() ? Boss->GetBodyCenter() : Loc, Boss.IsValid() && !Boss->IsDormant());
 	CamBossBlend = FMath::FInterpTo(CamBossBlend, bNearBoss ? 1.f : 0.f, RealDt, 2.5f);
 	CamDist = FMath::FInterpTo(CamDist, FMath::Lerp(CamDistTarget, FMath::Max(CamDistTarget, 3000.f), CamBossBlend), RealDt, 8.f);
 	const float FightX = FMath::Clamp((BossC.X - Loc.X) * 0.5f, -1400.f, 1400.f);

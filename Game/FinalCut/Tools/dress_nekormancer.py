@@ -51,3 +51,15 @@ put('SM_haunted_victorian_house', 3900, -6000, 0, 1.4, DARK, 'L3')
 put('SM_opera_proscenium_arch', 1000, -3200, 0, 2.8, SET, 'L3')
 unreal.get_editor_subsystem(unreal.LevelEditorSubsystem).save_current_level()
 print('dressed')
+
+# --- stage front: shallow floor + black stage apron so the bottom of the frame is a dark silhouette, not empty floor ---
+for a in eas.get_all_level_actors():
+    if a.get_actor_label() == 'Floor':
+        a.set_actor_scale3d(unreal.Vector(200, 4.5, 1))      # floor only +-225 cm deep around the play plane
+cube = unreal.load_asset('/Engine/BasicShapes/Cube')
+apron = eas.spawn_actor_from_object(cube, unreal.Vector(1000, 1200, -505), unreal.Rotator(0, 0, 0))
+apron.set_actor_scale3d(unreal.Vector(220, 18, 10))           # 22000 x 1800 x 1000 cm, top at z = -5
+apron.static_mesh_component.set_material(0, FG)
+apron.static_mesh_component.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION)
+apron.set_folder_path('Dressing/Layer_L0')
+unreal.get_editor_subsystem(unreal.LevelEditorSubsystem).save_current_level()
