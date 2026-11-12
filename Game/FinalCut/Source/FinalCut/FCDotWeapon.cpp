@@ -10,6 +10,7 @@ AFCDotWeapon::AFCDotWeapon()
 	Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Mesh->SetCastShadow(false);
 	Mesh->SetRenderCustomDepth(true);  // excluded from the PP ink/grade pass: the player's weapon stays crisp and bright
+	Mesh->SetCustomDepthStencilValue(2);  // player stencil (occlusion reveal)
 	SetRootComponent(Mesh);
 
 	Trail = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("Trail"));

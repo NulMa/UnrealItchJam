@@ -125,12 +125,16 @@ float3 col = lerp(lum.xxx, c0, Sat);                          // 5-15 % saturati
 col = lerp(lum.xxx * 0.0 + 0.5, col, CON) ;                   // weaker contrast around mid-gray
 col = lerp(LO.xxx, HI.xxx, saturate(col)) * float3(TINT);     // squash into dark..gray (no whites)
 if (lum < VOID && d0 > 60000.0) col = Paper.rgb;              // empty void = dim paper
+else if (lum < 0.015) col = float3(0.02, 0.018, 0.017);       // front-layer silhouettes stay black
 col *= clamp(grain, 0.6, 1.15);
-return lerp(col, Ink.rgb, ink);
+col = lerp(col, Ink.rgb, ink);
+// occlusion reveal: player (stencil 2) behind something -> draw its silhouette through the occluder
+if (ST.r > 1.5 && ST.r < 2.5 && M0.r < d0 - 5.0) col = lerp(col, float3(0.92, 0.91, 0.88), 0.72);
+return col;
 '''.replace('FIGL', '%f' % CFG['figure_lum']).replace('CON', '%f' % CFG['contrast']).replace('LO.xxx', '(%f).xxx' % CFG['lo']).replace('HI.xxx', '(%f).xxx' % CFG['hi']).replace('TINT', '%f,%f,%f' % CFG['tint']).replace('VOID', '%f' % CFG['void_lum'])
 
 wpn = MEL.create_material_expression(p, unreal.MaterialExpressionWorldPosition, -900, 1800)
-# --- sprite mask: CustomDepth sampled at center + 4 offsets via SceneTexture nodes ---
+# --- sprite mask + player stencil: CustomDepth/CustomStencil sampled at center + 4 offsets via SceneTexture nodes ---
 mask_pins = []
 for i, (ox, oy) in enumerate([(0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)]):
     cuv = MEL.create_material_expression(p, unreal.MaterialExpressionCustom, -1300, 1700 + i*120)
@@ -146,10 +150,15 @@ for i, (ox, oy) in enumerate([(0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)]):
     stx.set_editor_property('scene_texture_id', unreal.SceneTextureId.PPI_CUSTOM_DEPTH)
     MEL.connect_material_expressions(cuv, '', stx, 'UVs')
     mask_pins.append(('M%d' % i, stx))
+    if i == 0:
+        stn = MEL.create_material_expression(p, unreal.MaterialExpressionSceneTexture, -1100, 1650)
+        stn.set_editor_property('scene_texture_id', unreal.SceneTextureId.PPI_CUSTOM_STENCIL)
+        MEL.connect_material_expressions(cuv, '', stn, 'UVs')
+        mask_pins.append(('ST', stn))
 c2 = MEL.create_material_expression(p, unreal.MaterialExpressionCustom, -450, 0)
 c2.set_editor_property('output_type', unreal.CustomMaterialOutputType.CMOT_FLOAT3)
 c2.set_editor_property('code', code)
-names = ['WP','M0','M1','M2','M3','M4','UV', 'T', 'Ink', 'Paper', 'Wd', 'Bo', 'Sat', 'PS', 'Cr', 'Tex', 'Tex2', 'S0', 'SD', 'CS', 'WA', 'WF', 'FPSB', 'NS', 'WN', 'CSN']
+names = ['WP','ST','M0','M1','M2','M3','M4','UV', 'T', 'Ink', 'Paper', 'Wd', 'Bo', 'Sat', 'PS', 'Cr', 'Tex', 'Tex2', 'S0', 'SD', 'CS', 'WA', 'WF', 'FPSB', 'NS', 'WN', 'CSN']
 ins = []
 for n in names:
     ci = unreal.CustomInput(); ci.set_editor_property('input_name', n); ins.append(ci)

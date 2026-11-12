@@ -50,6 +50,7 @@ AFCPencilCharacter::AFCPencilCharacter()
 	M->SetPlaneConstraintNormal(FVector(0.f, 1.f, 0.f));  // lock to the XZ play plane
 
 	Sprite = CreateDefaultSubobject<UFCSpriteComponent>(TEXT("Sprite"));
+	Sprite->SetCustomDepthStencilValue(2);  // stencil 2 = player: revealed as a silhouette when occluded (PP_InkOutline)
 	Sprite->SetupAttachment(GetCapsuleComponent());
 	Sprite->bPivotBottom = true;
 	Sprite->SetAnchor(FVector(0.f, 0.f, -45.f));  // sprite bottom = capsule bottom

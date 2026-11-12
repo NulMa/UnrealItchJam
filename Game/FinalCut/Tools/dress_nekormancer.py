@@ -20,9 +20,10 @@ X0, X1 = -2200, 4200
 # L0 foreground (toward camera): low dark silhouettes, never above ~1.2 m
 for x in range(X0, X1, 520):
     pick = random.choice(['SM_bare_thorn_bush', 'SM_bare_thorn_bush', 'SM_coffin_prop', 'SM_plywood_yard_silhouette', 'SM_mossy_stone_steps'])
-    put(pick, x + random.uniform(-120, 120), random.uniform(820, 1050), random.uniform(-25, 25), random.uniform(1.0, 1.4), FG, 'L0')
+    # sunk low so the front layer only frames the bottom edge and rarely covers the player
+    put(pick, x + random.uniform(-120, 120), random.uniform(820, 1050), random.uniform(-25, 25), random.uniform(1.0, 1.3), FG, 'L0', z=-75)
 for x in range(X0 + 300, X1, 1300):
-    put('SM_crow', x, 900, 90 + random.uniform(-30, 30), 3.0, FG, 'L0', z=random.choice([0, 90]))
+    put('SM_crow', x, 900, 90 + random.uniform(-30, 30), 3.0, FG, 'L0', z=-40)
 # L1 near-mid, behind play plane
 for x in range(X0, X1, 330):
     pick = random.choice(['SM_carved_headstone'] * 3 + ['SM_weeping_stone_angel', 'SM_cemetery_lantern_post', 'SM_bubbling_tripod_cauldron', 'SM_arched_black_cat', 'SM_bare_thorn_bush'])

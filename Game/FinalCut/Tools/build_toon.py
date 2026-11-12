@@ -41,7 +41,7 @@ MEL.connect_material_property(zero, '', unreal.MaterialProperty.MP_BASE_COLOR)
 MEL.connect_material_property(zero, '', unreal.MaterialProperty.MP_SPECULAR)
 MEL.connect_material_property(one, '', unreal.MaterialProperty.MP_ROUGHNESS)
 MEL.recompile_material(m); EAL.save_loaded_asset(m)
-for n, c, s in [('MI_Toon_Set', (1.0, 1.0, 1.0), 0.6), ('MI_Toon_Ink', (1.1, 1.1, 1.1), 0.65), ('MI_Toon_Dark', (0.78, 0.78, 0.78), 0.6), ('MI_Toon_Foreground', (0.42, 0.42, 0.42), 0.7)]:
+for n, c, s in [('MI_Toon_Set', (1.0, 1.0, 1.0), 0.6), ('MI_Toon_Ink', (1.1, 1.1, 1.1), 0.65), ('MI_Toon_Dark', (0.78, 0.78, 0.78), 0.6), ('MI_Toon_Foreground', (0.0, 0.0, 0.0), 1.0)]:
     mi = unreal.load_asset('/Game/FinalCut/Materials/' + n)
     MEL.set_material_instance_vector_parameter_value(mi, 'Color', unreal.LinearColor(*c, 1))
     MEL.set_material_instance_scalar_parameter_value(mi, 'ShadowTone', s)
