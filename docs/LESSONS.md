@@ -19,3 +19,4 @@
 - 11/12 같은 에디터 세션에서 임포트를 여러 번 하다 보면 Interchange가 'Illegal reference to private MaterialInstanceDynamic' / 'Bad MeshDescription'으로 빈 메시를 만듦 → 에디터 재시작 후 재임포트하면 정상. FBX(Blender export) 경로가 안정적.
 - 11/12 라인 보일링 정의(사용자): 일렁임은 '선만', 면·종이는 고정. 보일은 '사람이 다시 그린 오차' — 균일 오프셋 금지. 구현: 보일 그림 3장 순환(8fps), 지역별 흔들림 강도·필압 굵기·끊김·일부 구간만 덧선, 값노이즈 fbm. 스프라이트 제외는 CustomDepth를 SceneTexture '노드'(UV 입력)로 5점 샘플해 마스크(커스텀 노드 내부 조회는 컴파일 실패).
 - 11/12 22:40 Windows Shipping 패키징 성공(RunUAT BuildCookRun -iostore -compressed -prereqs=false, 약 10~15분). 결과 Build/Win64 686MB(1GB 제한 이내), 실행 25초 크래시 없음(메모리 약 1.2GB). 용량 절감 여지: 템플릿 Mannequin·LevelPrototyping·TopDown 콘텐츠 제거.
+- 11/13 보일링 리서치(Noris 2011 Temporal Noise Control, Kalnins WYSIWYG NPR, Bénard 2010, Spider-Verse 2s 홀드, Edge Sketch 파라미터) 반영: 월드 고정 노이즈(WorldPosition 노드), 보일 그림 5장 비반복 셔플·그림별 성의도 0.5~1.5, 3옥타브+지역 마스크, 깊이 기울기로 구한 접선 방향 오차(획 시작·끝 이동), 느슨한 2번째 획. 출시작의 구체 수치는 미확인.

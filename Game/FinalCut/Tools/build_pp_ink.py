@@ -60,8 +60,12 @@ FN n;
 float2 uv = UV.xy; float2 px = View.ViewSizeAndInvSize.zw;
 float aspect = View.ViewSizeAndInvSize.x * View.ViewSizeAndInvSize.w;
 float2 cell = uv*float2(aspect,1);
-float k = fmod(floor(T*FPSB), 3.0);            // which of the 3 boil drawings
+float dn = floor(T*FPSB);
+float k = fmod(dn*2.0 + step(0.5, n.h(float2(dn, 3.1))), 5.0);   // 5 drawings, never the same twice in a row
 float sd = k*17.31 + 3.7;
+float sloppy = lerp(0.5, 1.5, n.h(float2(k, 9.7)));               // each drawing has its own care level
+// world-anchored coordinates: the error sticks to the object, not the screen
+float2 wq = WP.xz / 30.0;
 // --- static paper (does not boil) ---
 float2 puv = cell*PS;
 float g1 = dot(Tex.SampleLevel(TexSampler, puv, 0).rgb, float3(0.3333,0.3333,0.3333));
@@ -70,16 +74,24 @@ float grain = (g1/0.93) * lerp(1.0, g2/0.86, Cr);
 float3 c0 = SceneTextureLookup(uv, 14, false).rgb;
 float d0 = SceneTextureLookup(uv, 1, false).r;
 // --- stroke 1 ---
-float amp1 = WA * lerp(0.25, 1.7, n.v(cell*1.4 + sd + 7.0));                 // some spots shake more
-float2 dsp1 = (float2(n.fbm(cell*WF + sd), n.fbm(cell*WF + sd + 31.7)) - 0.5) * 2.0 * amp1;
+float region = lerp(0.3, 1.6, n.v(wq*0.08 + sd + 7.0));                       // loose vs tight areas
+float2 oct = (float2(n.v(wq*0.25 + sd), n.v(wq*0.25 + sd + 31.7)) - 0.5) * 0.8
+           + (float2(n.v(wq*0.75 + sd + 5.0), n.v(wq*0.75 + sd + 41.0)) - 0.5) * 1.2
+           + (float2(n.v(wq*2.5 + sd + 9.0), n.v(wq*2.5 + sd + 77.0)) - 0.5) * 0.4;
+// edge tangent from the depth gradient, so part of the error runs ALONG the stroke (starts/ends shift)
+float gx = SceneTextureLookup(uv+float2(px.x*2,0),1,false).r - SceneTextureLookup(uv-float2(px.x*2,0),1,false).r;
+float gy = SceneTextureLookup(uv+float2(0,px.y*2),1,false).r - SceneTextureLookup(uv-float2(0,px.y*2),1,false).r;
+float2 tg = normalize(float2(-gy, gx) + 1e-5);
+float along = (n.v(wq*0.5 + sd + 60.0) - 0.5) * 2.5;
+float2 dsp1 = (oct * 2.0 + tg * along) * WA * region * sloppy;
 float2 b1 = uv + dsp1*px;
-float w1 = Wd * lerp(0.6, 1.6, n.fbm(cell*14.0 + sd + 50.0));                 // pressure along the stroke
+float w1 = Wd * lerp(0.6, 1.6, n.fbm(wq*1.2 + sd + 50.0));                 // pressure along the stroke
 float a0 = SceneTextureLookup(b1,1,false).r;
 float aA = SceneTextureLookup(b1+float2(px.x*w1,0),1,false).r, aB = SceneTextureLookup(b1-float2(px.x*w1,0),1,false).r;
 float aC = SceneTextureLookup(b1+float2(0,px.y*w1),1,false).r, aD = SceneTextureLookup(b1-float2(0,px.y*w1),1,false).r;
 float sil1 = saturate(((abs(aA-a0)+abs(aB-a0)+abs(aC-a0)+abs(aD-a0))/max(a0,1.0))*18.0-0.3);   // silhouettes only
 // interior lines (creases + clear part/color boundaries): thin, nearly still, higher thresholds
-float2 bi = uv + dsp1*px*0.3;
+float2 bi = uv + dsp1*px*0.25;
 float wi = Wd*0.6;
 float i0 = SceneTextureLookup(bi,1,false).r;
 float iA = SceneTextureLookup(bi+float2(px.x*wi,0),1,false).r, iB = SceneTextureLookup(bi-float2(px.x*wi,0),1,false).r;
@@ -92,19 +104,19 @@ float crease = saturate(((abs(iA+iB-2*i0)+abs(iC+iD-2*i0))/max(i0,1.0))*NS*40.0-
 float cedge = saturate(max(max(length(jA-j0), length(jB-j0)), max(length(jC-j0), length(jD-j0)))*CSN - 0.9) * step(0.36, jmin);
 float interior = saturate(crease + cedge) * 0.75;
 float e1 = sil1;
-float gap1 = step(0.16, n.v(cell*7.0 + sd + 90.0));                           // pen lifts
+float gap1 = step(0.16, n.v(wq*0.9 + sd + 90.0));                           // pen lifts
 float ink = max(saturate(e1) * gap1, interior);
 float spriteNear = step(min(min(M0.r, M1.r), min(min(M2.r, M3.r), M4.r)), 1.0e6);   // 1 near any sprite
 // --- stroke 2: re-traced only in some regions, with its own error ---
-float twice = smoothstep(0.5, 0.65, n.v(cell*2.2 + sd + 120.0));
-float2 dsp2 = (float2(n.fbm(cell*WF*1.3 + sd + 61.0), n.fbm(cell*WF*1.3 + sd + 77.0)) - 0.5) * 2.0 * WA * 0.8;
+float twice = smoothstep(0.5, 0.65, n.v(wq*0.3 + sd + 120.0));
+float2 dsp2 = ((float2(n.fbm(wq*0.9 + sd + 61.0), n.fbm(wq*0.9 + sd + 77.0)) - 0.5) * 2.0 + tg*1.5) * WA * 1.4 * sloppy;   // loose 2nd stroke 1-3 px off
 float2 b2 = uv + dsp2*px;
-float w2 = Wd * lerp(0.4, 1.1, n.fbm(cell*4.0 + sd + 140.0));
+float w2 = Wd * lerp(0.4, 1.1, n.fbm(wq*1.5 + sd + 140.0));
 float c00 = SceneTextureLookup(b2,1,false).r;
 float cA = SceneTextureLookup(b2+float2(px.x*w2,0),1,false).r, cB = SceneTextureLookup(b2-float2(px.x*w2,0),1,false).r;
 float cC = SceneTextureLookup(b2+float2(0,px.y*w2),1,false).r, cD = SceneTextureLookup(b2-float2(0,px.y*w2),1,false).r;
 float e2 = saturate(((abs(cA-c00)+abs(cB-c00)+abs(cC-c00)+abs(cD-c00))/max(c00,1.0))*18.0-0.3);
-ink = max(ink, saturate(e2) * twice * 0.8 * step(0.25, n.v(cell*9.0 + sd + 170.0)));
+ink = max(ink, saturate(e2) * twice * lerp(0.5, 0.9, n.h(float2(k, 2.2))) * step(0.25, n.v(wq*1.1 + sd + 170.0)));
 ink *= (1.0 - spriteNear);
 // --- compose: fill/paper are stable, only ink boils ---
 float lum = dot(c0, float3(0.299,0.587,0.114));
@@ -114,6 +126,7 @@ col *= clamp(grain, 0.6, 1.15);
 return lerp(col, Ink.rgb * lerp(0.85, 1.15, g1), ink);
 '''.replace('TINT', '%f,%f,%f' % CFG['tint']).replace('VOID', '%f' % CFG['void_lum'])
 
+wpn = MEL.create_material_expression(p, unreal.MaterialExpressionWorldPosition, -900, 1800)
 # --- sprite mask: CustomDepth sampled at center + 4 offsets via SceneTexture nodes ---
 mask_pins = []
 for i, (ox, oy) in enumerate([(0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)]):
@@ -133,7 +146,7 @@ for i, (ox, oy) in enumerate([(0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)]):
 c2 = MEL.create_material_expression(p, unreal.MaterialExpressionCustom, -450, 0)
 c2.set_editor_property('output_type', unreal.CustomMaterialOutputType.CMOT_FLOAT3)
 c2.set_editor_property('code', code)
-names = ['M0','M1','M2','M3','M4','UV', 'T', 'Ink', 'Paper', 'Wd', 'Bo', 'Sat', 'PS', 'Cr', 'Tex', 'Tex2', 'S0', 'SD', 'CS', 'WA', 'WF', 'FPSB', 'NS', 'WN', 'CSN']
+names = ['WP','M0','M1','M2','M3','M4','UV', 'T', 'Ink', 'Paper', 'Wd', 'Bo', 'Sat', 'PS', 'Cr', 'Tex', 'Tex2', 'S0', 'SD', 'CS', 'WA', 'WF', 'FPSB', 'NS', 'WN', 'CSN']
 ins = []
 for n in names:
     ci = unreal.CustomInput(); ci.set_editor_property('input_name', n); ins.append(ci)
@@ -142,6 +155,7 @@ for a, b, pin in [(uv, 'UV', 'ViewportUV'), (tm, 'T', ''), (ink, 'Ink', ''), (pa
                   (sat, 'Sat', ''), (ps, 'PS', ''), (cr, 'Cr', ''), (t1, 'Tex', ''), (t2, 'Tex2', ''),
                   (s0, 'S0', 'Color'), (sd, 'SD', 'Color'), (cs, 'CS', 'Color'), (wa, 'WA', ''), (wf, 'WF', ''), (fb, 'FPSB', ''), (ns, 'NS', ''), (wn, 'WN', 'Color'), (csn, 'CSN', '')]:
     MEL.connect_material_expressions(a, pin, c2, b)
+MEL.connect_material_expressions(wpn, '', c2, 'WP')
 for nm, stx in mask_pins:
     MEL.connect_material_expressions(stx, 'Color', c2, nm)
 MEL.connect_material_property(c2, '', unreal.MaterialProperty.MP_EMISSIVE_COLOR)
