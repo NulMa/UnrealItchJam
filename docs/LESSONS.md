@@ -13,3 +13,5 @@
 - 11/12 Polyfork GLB는 파츠별로 여러 StaticMesh로 들어옴 → Blender 백그라운드로 join 후 재export(merge_glb.py)하면 소품 1개 = 메시 1개. Interchange는 /<이름>/StaticMeshes/ 하위 폴더에 생성.
 - 11/12 PP 외곽선: Custom 노드에서 SceneTextureLookup(uv, 1=SceneDepth / 14=PostProcessInput0) 쓰려면 그래프에 SceneTexture 노드가 있어야 함. 오프스크린 Capture에는 PP 블렌더블이 안 보일 수 있으니 게임 뷰포트로 확인.
 - 11/12 LiveCoding.Compile 콘솔 명령은 결과 로그가 안 남아 대기 판정 불가 → 전체 빌드가 확실.
+- 11/12 PP 머티리얼 Custom 노드에서 SceneTextureLookup(…, 25=CustomStencil / 13=CustomDepth)를 쓰면 5.9에서 "SceneColor lookups only available in Surface" 컴파일 에러 → 기본 머티리얼(검은 화면). 스프라이트를 Translucent로 바꿔 깊이 버퍼에서 빼는 방식으로 우회. 머티리얼 에러 메시지는 로그에 안 남고 MCP EditorToolset.MaterialToolset.Recompile 결과로만 보임.
+- 11/12 세션의 unreal MCP가 끊기면(에디터 재시작) Tools/umcp.py로 HTTP 직접 호출 가능(initialize → tools/call call_tool). 오프스크린 Capture는 PP 블렌더블을 반영하지 않음.

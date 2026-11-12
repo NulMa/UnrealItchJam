@@ -31,7 +31,7 @@ def tp(n, tex, y):
 
 s0 = st(unreal.SceneTextureId.PPI_POST_PROCESS_INPUT0, 0)
 sd = st(unreal.SceneTextureId.PPI_SCENE_DEPTH, 200)
-cs = st(unreal.SceneTextureId.PPI_CUSTOM_STENCIL, 300)
+cs = st(unreal.SceneTextureId.PPI_CUSTOM_DEPTH, 300)
 uv = MEL.create_material_expression(p, unreal.MaterialExpressionScreenPosition, -900, 400)
 tm = MEL.create_material_expression(p, unreal.MaterialExpressionTime, -900, 550)
 ink = vp('InkColor', CFG['ink'], 650); paper = vp('PaperColor', CFG['paper'], 720)
@@ -47,10 +47,10 @@ float t = floor(T*10.0);
 float2 jit = frac(float2(sin(t*12.9898)*43758.5453, sin(t*78.233)*24634.6345));
 float aspect = View.ViewSizeAndInvSize.x * View.ViewSizeAndInvSize.w;
 float2 puv = uv*float2(aspect,1)*PS;
-float g1 = dot(Tex.SampleLevel(TexSampler, puv + jit, 0).rgb, 0.3333);
-float g2 = dot(Tex2.SampleLevel(Tex2Sampler, puv*0.5 + jit*0.3, 0).rgb, 0.3333);
+float g1 = dot(Tex.SampleLevel(TexSampler, puv + jit, 0).rgb, float3(0.3333,0.3333,0.3333));
+float g2 = dot(Tex2.SampleLevel(Tex2Sampler, puv*0.5 + jit*0.3, 0).rgb, float3(0.3333,0.3333,0.3333));
 float grain = (g1/0.93) * lerp(1.0, g2/0.86, Cr);
-bool sten = SceneTextureLookup(uv, 25, false).r > 0.5;
+bool sten = false;  // sprites are translucent: they never reach the depth buffer, so no outline/void logic touches them
 float lum = dot(c, float3(0.299,0.587,0.114));
 float3 col = lerp(lum.xxx, c, Sat) * float3(TINT);
 if (!sten && lum < VOID) col = Paper.rgb;
@@ -58,7 +58,7 @@ float2 j = float2(frac(sin(dot(floor(uv*90.0)+t, float2(12.9898,78.233)))*43758.
 float2 b = uv + j*px*Bo; float w = Wd;
 float2 o[5] = { float2(0,0), float2(px.x*w,0), float2(-px.x*w,0), float2(0,px.y*w), float2(0,-px.y*w) };
 bool nearS = false;
-[unroll] for (int k=0;k<5;k++) { if (SceneTextureLookup(b+o[k], 25, false).r > 0.5) nearS = true; }
+
 if (!nearS) {
   float d0 = SceneTextureLookup(b, 1, false).r;
   float e = abs(SceneTextureLookup(b+o[1],1,false).r + SceneTextureLookup(b+o[2],1,false).r - 2*d0) + abs(SceneTextureLookup(b+o[3],1,false).r + SceneTextureLookup(b+o[4],1,false).r - 2*d0);
