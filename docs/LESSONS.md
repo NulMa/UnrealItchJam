@@ -9,3 +9,4 @@
 - 11/12 UE 5.9 사이드뷰: 카메라를 -Y에서 +Y로 보면 화면 오른쪽이 -X. +Y에서 -Y로 보게 둬야 X=오른쪽. 엔진 Plane(XY, 법선 +Z)을 화면용으로 세우려면 Roll +90.
 - 11/12 런타임에 Texture->GetSizeX()는 스트리밍된 밉 크기, 에디터 비동기 텍스처 컴파일 중엔 32×32 플레이스홀더. 스프라이트 크기 계산 전 FTextureCompilingManager::FinishCompilation + GetSurfaceWidth, 스프라이트는 NeverStream.
 - 11/12 TopDown 템플릿 맵은 월드 세팅 GameMode 오버라이드가 있어 프로젝트 GameMode가 무시됨 → 새 맵(Lvl_Spike) 생성.
+- 11/12 MCP Python 테스트: asyncio.sleep(작은 값)은 게임 프레임과 맞지 않음(루프가 한 프레임에 수천 번 돔). 게임 타이밍은 GameplayStatics.get_real_time_seconds로 폴링. 패링 3/3 성공 검증.
