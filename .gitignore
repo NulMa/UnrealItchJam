@@ -26,3 +26,6 @@ Plugins/*/Intermediate/
 # Large raw source assets (keep locally, not in git)
 RawAssets/
 *.blend1
+
+# UE template placeholder content (re-copy from C:/UE_5.9/Templates/TemplateResources/High/Characters)
+Game/*/Content/Characters/
