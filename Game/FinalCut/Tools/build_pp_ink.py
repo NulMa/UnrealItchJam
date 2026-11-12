@@ -70,7 +70,8 @@ float3 kA = SceneTextureLookup(ba+float2(px.x*wA,0),14,false).rgb, kB = SceneTex
 float3 k0 = SceneTextureLookup(ba,14,false).rgb;
 float eA = saturate(((abs(aA-a0)+abs(aB-a0)+abs(aC-a0)+abs(aD-a0))/max(a0,1.0))*18.0-0.3)
          + saturate(((abs(aA+aB-2*a0)+abs(aC+aD-2*a0))/max(a0,1.0))*NS*40.0-0.4)
-         + saturate((length(kA-k0)+length(kB-k0)+length(kC-k0)+length(kD-k0))*CSN-0.35);
+         + saturate((length(kA-k0)+length(kB-k0)+length(kC-k0)+length(kD-k0))*CSN-0.35)
+           * step(0.13, min(min(dot(k0,0.333.xxx), dot(kA,0.333.xxx)), min(min(dot(kB,0.333.xxx), dot(kC,0.333.xxx)), dot(kD,0.333.xxx)))); // no color edges against dark ink (sprite lines keep their own weight)
 float gA = step(0.22, frac(sin(dot(floor(cell*14.0)+t*1.7, float2(41.3,17.9)))*24634.6));
 ink = max(ink, saturate(eA)*gA);
 // pass B (second stroke, different seed, smaller offset)

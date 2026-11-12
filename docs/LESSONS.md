@@ -16,3 +16,4 @@
 - 11/12 PP 머티리얼 Custom 노드에서 SceneTextureLookup(…, 25=CustomStencil / 13=CustomDepth)를 쓰면 5.9에서 "SceneColor lookups only available in Surface" 컴파일 에러 → 기본 머티리얼(검은 화면). 스프라이트를 Translucent로 바꿔 깊이 버퍼에서 빼는 방식으로 우회. 머티리얼 에러 메시지는 로그에 안 남고 MCP EditorToolset.MaterialToolset.Recompile 결과로만 보임.
 - 11/12 세션의 unreal MCP가 끊기면(에디터 재시작) Tools/umcp.py로 HTTP 직접 호출 가능(initialize → tools/call call_tool). 오프스크린 Capture는 PP 블렌더블을 반영하지 않음.
 - 11/12 PP Custom 노드: SceneTextureLookup을 for 루프(+[unroll]) 안에서 호출해도 'SceneColor lookups' 에러. 루프를 손으로 풀어 써야 함(ID 1·14만 사용). 레퍼런스: roystan.net outline, ameye.dev, godotshaders Animated sketchy line(MIT)·Line Jitter(CC0) 아이디어로 2패스 이중선·압력 폭·끊김·저주파 워블 구현.
+- 11/12 같은 에디터 세션에서 임포트를 여러 번 하다 보면 Interchange가 'Illegal reference to private MaterialInstanceDynamic' / 'Bad MeshDescription'으로 빈 메시를 만듦 → 에디터 재시작 후 재임포트하면 정상. FBX(Blender export) 경로가 안정적.
