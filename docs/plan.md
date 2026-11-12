@@ -45,5 +45,5 @@
 - [x] E5 꾸밈 5종(Tools/dress_props2d.py). 고스트 라이트는 화면에서 잘 안 보임 → 11/14 재조정
 - [x] E6 패키징 + 스모크 (Tools/ue_restart.sh package). 454MB, 폰트/사운드 누락 버그 발견·수정(DirectoriesToAlwaysCook)
 - [x] F1 튜토리얼 별도 맵(Lvl_Rehearsal, 무대 뒤 꾸밈·탈 걸이·호출표) + 아이리스/슬레이트 전환
-- [~] F2 탈춤: Lvl_Madang 꾸밈 완료, 보스 코드·스프라이트·국악 타악기 에이전트 작업 중
+- [x] F2 탈춤 최소판: Lvl_Madang, 말뚝이(장단 부채 쓸기·탈 깨짐·탈 조각), 국악 합성음·굿거리 BGM, 엔딩 카드(F3 포함). 다듬기 남음
 - [ ] F2 2스테이지 최소판 / F3 엔딩 카드 / F4 Meshy 3종 실루엣 / F5 영상·개발로그 초안
