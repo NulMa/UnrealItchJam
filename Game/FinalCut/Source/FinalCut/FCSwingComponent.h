@@ -37,6 +37,8 @@ public:
 	float ParryRecoveryLen() const { return FMath::Lerp(0.20f, 0.45f, ParryT()); }
 	FString GetStateText() const;
 	float ParryT() const;
+	/** External juice (cat reflect etc.): real-time hit-stop, optional slow-mo tail. */
+	void PlayTimeFx(float StopTime, bool bSlowMo) { StartTimeFx(StopTime, bSlowMo); }
 	float GetCharge() const { return Charge; }
 
 	// --- Tuning ---

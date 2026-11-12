@@ -1,5 +1,12 @@
 #include "FCNekormancerProp.h"
 #include "FCSpriteComponent.h"
+#include "FCCat.h"
+#include "FCPencilCharacter.h"
+#include "FCSwingComponent.h"
+#include "FCSound.h"
+#include "EngineUtils.h"
+#include "Engine/Engine.h"
+#include "Kismet/GameplayStatics.h"
 #include "Components/BoxComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "DrawDebugHelpers.h"
@@ -118,13 +125,272 @@ void AFCNekormancerProp::BeginPlay()
 	const FVector2D S = Body->GetSizeCm();
 	HandHeight = S.Y * 0.5f;
 	Body->SetAnchor(FVector(0, -30, 0));  // slightly behind hands/weapon (camera is at +Y)
+	HX[0] = -HandSpread; HX[1] = HandSpread; HZ[0] = HZ[1] = HandHeight;
+	BossHP = MaxHP;
+}
+
+namespace
+{
+const FLinearColor AccentCol(1.f, 0.3f, 0.02f, 1.f);
+}
+
+FString AFCNekormancerProp::GetPatternName() const
+{
+	if (Step == EStep::Dead) return TEXT("Dead");
+	if (Step == EStep::Idle) return TEXT("Idle");
+	switch (Pat)
+	{
+	case EPat::Reposition: return TEXT("Reposition");
+	case EPat::Swap: return TEXT("Swap");
+	case EPat::CatDash: return TEXT("CatDash");
+	default: return TEXT("Idle");
+	}
+}
+
+FVector AFCNekormancerProp::GetBodyCenter() const { return Body->GetComponentLocation(); }
+
+FVector AFCNekormancerProp::BaitWorld(int32 I) const { return (I == 0 ? BaitA : BaitB)->GetComponentLocation(); }
+
+bool AFCNekormancerProp::OverlapsBody(const FVector& P, float Radius) const
+{
+	for (const UBoxComponent* B : BodyBoxes)
+	{
+		const FVector C = B->GetComponentLocation(), E = B->GetScaledBoxExtent();
+		if (FMath::Abs(P.X - C.X) <= E.X + Radius && FMath::Abs(P.Z - C.Z) <= E.Z + Radius) return true;
+	}
+	return false;
 }
 
 void AFCNekormancerProp::ReceiveFCHit(float Damage, int32 Stage, const FVector& Dir)
 {
+	if (Step == EStep::Dead) return;
+	if (!FMath::IsFinite(Damage)) Damage = 0.f;
 	TotalDamage += Damage;
+	BossHP = FMath::Max(0.f, BossHP - Damage);
 	PunchVel -= PunchStrength * (Stage + 1.f);
 	FlashV = 1.f;
+	if (!bPhase2 && BossHP <= MaxHP * 0.5f && BossHP > 0.f)
+	{
+		bPhase2 = true;
+		UE_LOG(LogTemp, Log, TEXT("FC: BOSS PHASE 2"));
+		if (GEngine) GEngine->AddOnScreenDebugMessage(1003, 2.f, FColor::Orange, TEXT("PHASE 2"), true, FVector2D(3.f, 3.f));
+	}
+	if (BossHP <= 0.f) Die();
+}
+
+void AFCNekormancerProp::CatImpact(const FVector& Pt, const FVector& Dir)
+{
+	AFCPencilCharacter* P = Cast<AFCPencilCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
+	FFCSound::PlayAt(this, TEXT("hit_m"), 5, Pt, 1.f, 0.9f);
+	FFCSound::PlayAt(this, TEXT("hit_l_thud"), 5, Pt, 1.f, 0.8f);
+	DrawDebugString(GetWorld(), Pt + FVector(0, 100.f, 150.f), FString::Printf(TEXT("%.0f !!"), CatReflectDamage), nullptr, FColor::Red, 2.f, false, 5.f);
+	if (P)
+	{
+		if (P->Swing) P->Swing->PlayTimeFx(P->Swing->HitStopLarge, true);
+		P->AddCameraShake(P->Swing ? P->Swing->ShakeLarge : 28.f, 0.4f);
+		P->AddCameraKick(Dir, 45.f);
+	}
+	UE_LOG(LogTemp, Log, TEXT("FC: reflected cat hit boss for %.0f"), CatReflectDamage);
+	ReceiveFCHit(CatReflectDamage, 2, FVector(Dir.X, 0.f, Dir.Z));
+}
+
+void AFCNekormancerProp::SetPartTint(const FLinearColor& C, bool bA, bool bB)
+{
+	if (bA) { HandA->SetTint(C); BaitA->SetTint(C); }
+	if (bB) { HandB->SetTint(C); BaitB->SetTint(C); }
+}
+
+float AFCNekormancerProp::TelegraphLen() const
+{
+	const float Mul = bPhase2 ? 0.75f : 1.f;
+	switch (Pat)
+	{
+	case EPat::Reposition: return 0.5f * Mul;
+	case EPat::Swap: return 0.4f * Mul;
+	case EPat::CatDash: return 0.7f * Mul;
+	default: return 0.5f;
+	}
+}
+
+float AFCNekormancerProp::HandZForBotZ(int32 I, float BotZ) const
+{
+	const UFCSpriteComponent* H = I == 0 ? HandA.Get() : HandB.Get();
+	const FTexRect* R = I == 0 ? RHandA : RHandB;
+	const int32 N = I == 0 ? UE_ARRAY_COUNT(RHandA) : UE_ARRAY_COUNT(RHandB);
+	return BotZ - ArtBottomCenter(H, R, N).Z;
+}
+
+void AFCNekormancerProp::BeginTelegraph()
+{
+	Step = EStep::Telegraph; StepT = 0.f;
+	if (Pat == EPat::CatDash)
+	{
+		AFCPencilCharacter* P = Cast<AFCPencilCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
+		int32 Bait = FMath::RandRange(0, 1);
+		if (LastPat == EPat::CatDash && DashesLeft > 0) Bait = 1 - LastBait;  // second dash uses the other bait
+		LastBait = Bait;
+		--DashesLeft;
+		SetPartTint(AccentCol, Bait == 0, Bait == 1);
+		if (P)
+		{
+			const FVector B = BaitWorld(Bait), PL = P->GetActorLocation();
+			FVector Away = FVector(PL.X - B.X, 0.f, PL.Z - B.Z).GetSafeNormal();
+			if (Away.IsNearlyZero()) Away = FVector(-1, 0, 0);
+			FVector Spawn = PL + Away * 1600.f;
+			Spawn.Z = FMath::Max(Spawn.Z, 60.f);
+			Spawn.Y = PL.Y + 40.f;
+			FActorSpawnParameters SP; SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+			if (AFCCat* C = GetWorld()->SpawnActor<AFCCat>(Spawn, FRotator::ZeroRotator, SP))
+			{
+				C->Init(this, Spawn, FVector(B.X, Spawn.Y, B.Z), TelegraphLen());
+				CurCat = C;
+			}
+		}
+	}
+	else SetPartTint(AccentCol, true, true);
+}
+
+void AFCNekormancerProp::BeginActive()
+{
+	Step = EStep::Active; StepT = 0.f;
+	SetPartTint(FLinearColor::White, true, true);
+	if (Pat == EPat::Reposition)
+	{
+		AFCPencilCharacter* P = Cast<AFCPencilCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
+		const float PX = P ? P->GetActorLocation().X - GetActorLocation().X : 0.f;
+		const int32 L = HX[0] <= HX[1] ? 0 : 1, R = 1 - L;
+		for (int32 i = 0; i < 2; ++i) { HStartX[i] = HX[i]; HStartZ[i] = HZ[i]; }
+		HTargX[L] = PX - FMath::FRandRange(350.f, 900.f);
+		HTargX[R] = PX + FMath::FRandRange(350.f, 900.f);
+		const float MinBot = LineLength + BaitA->GetSizeCm().Y * 0.5f + 10.f;  // keep the bait above the floor
+		for (int32 i = 0; i < 2; ++i) HTargZ[i] = HandZForBotZ(i, FMath::Max(FMath::FRandRange(100.f, 500.f), MinBot));
+	}
+	else if (Pat == EPat::Swap)
+	{
+		for (int32 i = 0; i < 2; ++i) { HStartX[i] = HX[i]; HStartZ[i] = HZ[i]; HTargX[i] = HX[1 - i]; HTargZ[i] = HZ[1 - i]; }
+	}
+}
+
+void AFCNekormancerProp::BeginRecovery()
+{
+	Step = EStep::Recovery; StepT = 0.f;
+	SetPartTint(FLinearColor::White, true, true);
+}
+
+void AFCNekormancerProp::ForcePattern(const FString& Name)
+{
+	if (Step == EStep::Dead) return;
+	EPat N = EPat::None;
+	if (Name.Equals(TEXT("Reposition"), ESearchCase::IgnoreCase)) N = EPat::Reposition;
+	else if (Name.Equals(TEXT("Swap"), ESearchCase::IgnoreCase)) N = EPat::Swap;
+	else if (Name.Equals(TEXT("CatDash"), ESearchCase::IgnoreCase)) N = EPat::CatDash;
+	if (N == EPat::None) { UE_LOG(LogTemp, Warning, TEXT("FC: ForcePattern unknown '%s'"), *Name); return; }
+	SetPartTint(FLinearColor::White, true, true);
+	// Snap an interrupted glide to its current values (HX/HZ already hold them).
+	LastPat = Pat == EPat::None ? N : Pat;
+	Pat = N;
+	DashesLeft = (N == EPat::CatDash) ? (bPhase2 ? 2 : 1) : 0;
+	LastPat = EPat::None;  // forced: no alternate-bait memory
+	BeginTelegraph();
+}
+
+void AFCNekormancerProp::UpdateAI(float Dt)
+{
+	if (Step == EStep::Dead) return;
+	StepT += Dt;
+	switch (Step)
+	{
+	case EStep::Idle:
+		if (StepT >= (bPhase2 ? 0.8f : 1.2f))
+		{
+			static const EPat All[] = { EPat::Reposition, EPat::Swap, EPat::CatDash };
+			static const float W[] = { 2.f, 2.f, 4.f };
+			float Tot = 0.f;
+			for (int32 i = 0; i < 3; ++i) if (All[i] != Pat) Tot += W[i];  // Pat still holds the previous pattern
+			float R = FMath::FRandRange(0.f, Tot);
+			EPat Pick = EPat::CatDash;
+			for (int32 i = 0; i < 3; ++i)
+			{
+				if (All[i] == Pat) continue;
+				if (R <= W[i]) { Pick = All[i]; break; }
+				R -= W[i];
+			}
+			LastPat = Pat; Pat = Pick;
+			DashesLeft = (Pat == EPat::CatDash) ? (bPhase2 ? 2 : 1) : 0;
+			BeginTelegraph();
+		}
+		break;
+	case EStep::Telegraph:
+	{
+		const float A = FMath::Clamp(StepT / FMath::Max(0.01f, TelegraphLen()), 0.f, 1.f);
+		const float Pulse = 0.5f + 0.5f * FMath::Sin(StepT * (14.f + 30.f * A));
+		const FLinearColor C = FMath::Lerp(FLinearColor::White, AccentCol, 0.4f + 0.6f * Pulse);
+		if (Pat == EPat::CatDash) SetPartTint(C, LastBait == 0, LastBait == 1);
+		else SetPartTint(C, true, true);
+		if (StepT >= TelegraphLen()) BeginActive();
+		break;
+	}
+	case EStep::Active:
+		if (Pat == EPat::Reposition || Pat == EPat::Swap)
+		{
+			const float Len = Pat == EPat::Reposition ? 0.8f : 0.6f;
+			const float A = FMath::Clamp(StepT / Len, 0.f, 1.f), S = A * A * (3.f - 2.f * A);
+			for (int32 i = 0; i < 2; ++i) { HX[i] = FMath::Lerp(HStartX[i], HTargX[i], S); HZ[i] = FMath::Lerp(HStartZ[i], HTargZ[i], S); }
+			if (A >= 1.f) BeginRecovery();
+		}
+		else if (Pat == EPat::CatDash)
+		{
+			if (!CurCat.IsValid() || StepT > 8.f)
+			{
+				if (DashesLeft > 0) { LastPat = EPat::CatDash; BeginTelegraph(); }
+				else BeginRecovery();
+			}
+		}
+		break;
+	case EStep::Recovery:
+		if (StepT >= (Pat == EPat::CatDash ? 0.5f : 0.4f)) { Step = EStep::Idle; StepT = 0.f; }
+		break;
+	default: break;
+	}
+}
+
+void AFCNekormancerProp::Die()
+{
+	if (Step == EStep::Dead) return;
+	Step = EStep::Dead; Pat = EPat::None;
+	SetPartTint(FLinearColor::White, true, true);
+	for (TActorIterator<AFCCat> It(GetWorld()); It; ++It) It->Destroy();
+	if (UTexture2D* T = FCLoadTex(TEXT("Nekormancer_Dead"))) Body->SetSprite(T, 4, 8.f);
+	for (UFCSpriteComponent* C : { HandA.Get(), HandB.Get(), BaitA.Get(), BaitB.Get() }) C->SetVisibility(false);
+	LineA->SetVisibility(false); LineB->SetVisibility(false);
+	UE_LOG(LogTemp, Log, TEXT("FC: THAT'S A WRAP! (boss defeated)"));
+	if (GEngine) GEngine->AddOnScreenDebugMessage(1002, 8.f, FColor::Yellow, TEXT("THAT'S A WRAP!"), true, FVector2D(5.f, 5.f));
+	DrawDebugString(GetWorld(), GetActorLocation() + FVector(0, 120.f, 800.f), TEXT("THAT'S A WRAP!"), nullptr, FColor::Yellow, 8.f, false, 8.f);
+	// Slow-mo for 0.5 real seconds (re-asserted every real tick so other hit-stop users can't cut it short).
+	if (SlowHandle.IsValid()) FTSTicker::GetCoreTicker().RemoveTicker(SlowHandle);
+	float Left = 0.5f;
+	TWeakObjectPtr<AFCNekormancerProp> Self(this);
+	SlowHandle = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Self, Left](float RealDt) mutable
+	{
+		Left -= FMath::Min(RealDt, 0.05f);
+		if (Left > 0.f && Self.IsValid()) { UGameplayStatics::SetGlobalTimeDilation(Self.Get(), 0.2f); return true; }
+		if (Self.IsValid()) UGameplayStatics::SetGlobalTimeDilation(Self.Get(), 1.f);
+		return false;
+	}), 0.f);
+}
+
+void AFCNekormancerProp::ResetBoss()
+{
+	if (SlowHandle.IsValid()) { FTSTicker::GetCoreTicker().RemoveTicker(SlowHandle); SlowHandle.Reset(); }
+	for (TActorIterator<AFCCat> It(GetWorld()); It; ++It) It->Destroy();
+	CurCat.Reset();
+	BossHP = MaxHP; bPhase2 = false; TotalDamage = 0.f;
+	Step = EStep::Idle; Pat = EPat::None; LastPat = EPat::None; StepT = 0.f; DashesLeft = 0;
+	HX[0] = -HandSpread; HX[1] = HandSpread; HZ[0] = HZ[1] = HandHeight;
+	if (UTexture2D* T = FCLoadTex(TEXT("Nekormancer_Body"))) Body->SetSprite(T, 4, 10.f);
+	for (UFCSpriteComponent* C : { HandA.Get(), HandB.Get(), BaitA.Get(), BaitB.Get() }) C->SetVisibility(true);
+	LineA->SetVisibility(true); LineB->SetVisibility(true);
+	SetPartTint(FLinearColor::White, true, true);
 }
 
 void AFCNekormancerProp::Tick(float DeltaTime)
@@ -133,6 +399,7 @@ void AFCNekormancerProp::Tick(float DeltaTime)
 	DeltaTime = FMath::Clamp(FMath::IsFinite(DeltaTime) ? DeltaTime : 0.f, 0.f, 1.f / 30.f);
 	Time += DeltaTime;
 	if (Body->GetSizeCm().IsZero()) return;
+	UpdateAI(DeltaTime);
 
 	// Damped scale punch + flash decay.
 	PunchVel += (-250.f * Punch - 18.f * PunchVel) * DeltaTime;
@@ -147,8 +414,8 @@ void AFCNekormancerProp::Tick(float DeltaTime)
 	// Hands bob; baits hang from the bottom-centre of the hand ART on lines.
 	const float BobA = FMath::Sin(Time * BobSpeed) * BobAmp;
 	const float BobB = FMath::Sin(Time * BobSpeed + 1.7f) * BobAmp;
-	HandA->SetAnchor(FVector(-HandSpread, 60.f, HandHeight + BobA));
-	HandB->SetAnchor(FVector(HandSpread, 60.f, HandHeight + BobB));
+	HandA->SetAnchor(FVector(HX[0], 60.f, HZ[0] + BobA));
+	HandB->SetAnchor(FVector(HX[1], 60.f, HZ[1] + BobB));
 	const FVector BotA = HandA->GetRelativeLocation() + ArtBottomCenter(HandA, RHandA, UE_ARRAY_COUNT(RHandA));
 	const FVector BotB = HandB->GetRelativeLocation() + ArtBottomCenter(HandB, RHandB, UE_ARRAY_COUNT(RHandB));
 	const float BaitHalfH = BaitA->GetSizeCm().Y * 0.5f;  // bait art top = frame top (y0 = 0)

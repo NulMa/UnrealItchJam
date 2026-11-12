@@ -42,9 +42,9 @@ void AFCGameMode::BeginPlay()
 		GetWorld()->SpawnActor<AFCParryDummy>(FVector(Start.X, Start.Y, FloorZ + 90.f), FRotator::ZeroRotator, SP);
 	}
 
-	// Boss prop: player X + 1800, standing on the ground.
+	// Boss prop: player X + 1600, standing on the ground.
 	{
-		const FVector Start(Base.X + 1800.f, Base.Y, Base.Z + 300.f);
+		const FVector Start(Base.X + 1600.f, Base.Y, Base.Z + 300.f);
 		FCollisionQueryParams Q; if (P) Q.AddIgnoredActor(P);
 		FHitResult Hit;
 		const float FloorZ = GetWorld()->LineTraceSingleByChannel(Hit, Start, Start - FVector(0, 0, 3000.f), ECC_Visibility, Q) ? Hit.ImpactPoint.Z : Base.Z - 45.f;

@@ -2,6 +2,10 @@
 #include "FCSwingComponent.h"
 #include "FCSound.h"
 #include "FCDotWeapon.h"
+#include "FCNekormancerProp.h"
+#include "FCCat.h"
+#include "EngineUtils.h"
+#include "Kismet/GameplayStatics.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/InputComponent.h"
@@ -65,6 +69,8 @@ AFCPencilCharacter::AFCPencilCharacter()
 void AFCPencilCharacter::BeginPlay()
 {
 	Super::BeginPlay();
+	StartLoc = GetActorLocation();
+	PlayerHP = MaxPlayerHP;
 	GetCharacterMovement()->SetPlaneConstraintOrigin(GetActorLocation());
 	Weapon = GetWorld()->SpawnActor<AFCDotWeapon>(GetActorLocation(), FRotator::ZeroRotator);
 	Swing->SetWeapon(Weapon);
@@ -146,6 +152,74 @@ void AFCPencilCharacter::OnStruck(const FVector& KnockDir)
 	AddCameraShake(6.f, 0.15f);
 }
 
+bool AFCPencilCharacter::TakeHit(int32 Damage, const FVector& KnockDir)
+{
+	if (bDying || bInvulnerable || InvulLeft > 0.f || PlayerHP <= 0) return false;
+	PlayerHP = FMath::Max(0, PlayerHP - FMath::Max(0, Damage));
+	InvulLeft = 0.8f;
+	FFCSound::Play2D(this, TEXT("hurt"), 5, 1.f, 1.f);
+	OnStruck(FVector(KnockDir.X, 0.f, 0.f));
+	AddCameraShake(10.f, 0.25f);
+	UE_LOG(LogTemp, Log, TEXT("FC: player hit, HP %d/%d"), PlayerHP, MaxPlayerHP);
+	if (PlayerHP <= 0) StartCut();
+	return true;
+}
+
+void AFCPencilCharacter::StartCut()
+{
+	if (bDying) return;
+	bDying = true;
+	UE_LOG(LogTemp, Log, TEXT("FC: CUT! (take %d)"), TakeNumber);
+	if (GEngine) GEngine->AddOnScreenDebugMessage(1004, 0.8f, FColor::Red, TEXT("CUT!"), true, FVector2D(6.f, 6.f));
+	FFCSound::PlayOne2D(this, TEXT("cut_glitch"), 1.f, 1.f);
+	if (CutHandle.IsValid()) FTSTicker::GetCoreTicker().RemoveTicker(CutHandle);
+	float Left = 0.6f;
+	TWeakObjectPtr<AFCPencilCharacter> Self(this);
+	CutHandle = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Self, Left](float RealDt) mutable
+	{
+		if (!Self.IsValid()) return false;
+		Left -= FMath::Min(RealDt, 0.05f);
+		if (Left > 0.f) { UGameplayStatics::SetGlobalTimeDilation(Self.Get(), 0.05f); return true; }  // freeze frame
+		Self->RestartTake();
+		return false;
+	}), 0.f);
+}
+
+void AFCPencilCharacter::RestartTake()
+{
+	CutHandle.Reset();
+	UGameplayStatics::SetGlobalTimeDilation(this, 1.f);
+	++TakeNumber;
+	PlayerHP = MaxPlayerHP; InvulLeft = 0.f; HurtLeft = 0.f; bDying = false;
+	DashLeft = 0.f; bInvulnerable = false;
+	UCharacterMovementComponent* M = GetCharacterMovement();
+	M->MaxWalkSpeed = WalkSpeed; M->GravityScale = BaseGravityScale;
+	M->StopMovementImmediately();
+	SetActorLocation(StartLoc, false, nullptr, ETeleportType::TeleportPhysics);
+	Sprite->SetTint(FLinearColor::White); Sprite->SetVisibility(true);
+	if (Swing) Swing->ResetToRest();
+	bCamInit = false;
+	for (TActorIterator<AFCCat> It(GetWorld()); It; ++It) It->Destroy();
+	if (Boss.IsValid()) Boss->ResetBoss();
+	UE_LOG(LogTemp, Log, TEXT("FC: Scene 1 - Take %d"), TakeNumber);
+}
+
+void AFCPencilCharacter::DrawHUD()
+{
+	if (!GEngine) return;
+	FString Hearts;
+	for (int32 i = 0; i < MaxPlayerHP; ++i) Hearts += i < PlayerHP ? TEXT("#") : TEXT("-");
+	GEngine->AddOnScreenDebugMessage(1001, 0.f, FColor::White, FString::Printf(TEXT("Scene 1 · Take %d      HP %d/%d [%s]"), TakeNumber, PlayerHP, MaxPlayerHP, *Hearts), true, FVector2D(1.6f, 1.6f));
+	if (Boss.IsValid())
+	{
+		const int32 Cells = 30;
+		const int32 Fill = FMath::Clamp(FMath::CeilToInt(Cells * Boss->GetBossHP() / FMath::Max(1.f, Boss->MaxHP)), 0, Cells);
+		FString Bar;
+		for (int32 i = 0; i < Cells; ++i) Bar += i < Fill ? TEXT("|") : TEXT(".");
+		GEngine->AddOnScreenDebugMessage(1005, 0.f, FColor::Orange, FString::Printf(TEXT("NEKORMANCER [%s] %.0f/%.0f   %s"), *Bar, Boss->GetBossHP(), Boss->MaxHP, *Boss->GetPatternName()), true, FVector2D(1.4f, 1.4f));
+	}
+}
+
 void AFCPencilCharacter::AddCameraShake(float AmpCm, float Duration)
 {
 	if (AmpCm >= ShakeAmp * (ShakeLeft / ShakeDur)) { ShakeAmp = AmpCm; ShakeDur = FMath::Max(Duration, 0.01f); ShakeLeft = ShakeDur; }
@@ -209,9 +283,24 @@ void AFCPencilCharacter::Tick(float DeltaTime)
 		const float A = ShakeAmp * ShakeLeft / ShakeDur;
 		Shake = FVector(FMath::FRandRange(-A, A), 0.f, FMath::FRandRange(-A, A));
 	}
-	CamDist = FMath::FInterpTo(CamDist, CamDistTarget, RealDt, 8.f);
 	const FVector Loc = GetActorLocation();
-	const FVector Target(Loc.X + (bFacingRight ? CamLookAhead : -CamLookAhead), Loc.Y + CamDist, Loc.Z + CamDist * 0.086f);
+	if (!Boss.IsValid()) { for (TActorIterator<AFCNekormancerProp> It(GetWorld()); It; ++It) { Boss = *It; break; } }
+	bool bNearBoss = false;
+	FVector BossC = Loc;
+	if (Boss.IsValid()) { BossC = Boss->GetBodyCenter(); bNearBoss = FMath::Abs(BossC.X - Loc.X) < 2500.f; }
+	CamBossBlend = FMath::FInterpTo(CamBossBlend, bNearBoss ? 1.f : 0.f, RealDt, 2.5f);
+	CamDist = FMath::FInterpTo(CamDist, FMath::Lerp(CamDistTarget, FMath::Max(CamDistTarget, 3000.f), CamBossBlend), RealDt, 8.f);
+	const float FightX = FMath::Clamp((BossC.X - Loc.X) * 0.5f, -1400.f, 1400.f);
+	const float FightZ = FMath::Clamp((BossC.Z - Loc.Z) * 0.5f, 0.f, 350.f);
+	const FVector Target(Loc.X + (bFacingRight ? CamLookAhead : -CamLookAhead) * (1.f - CamBossBlend) + FightX * CamBossBlend,
+		Loc.Y + CamDist, Loc.Z + CamDist * 0.086f + FightZ * CamBossBlend);
+	DrawHUD();
+	if (InvulLeft > 0.f)
+	{
+		InvulLeft = FMath::Max(0.f, InvulLeft - RealDt);
+		Sprite->SetVisibility(InvulLeft <= 0.f || FMath::Fmod(InvulLeft, 0.12f) > 0.06f);
+	}
+	else if (!Sprite->IsVisible()) Sprite->SetVisibility(true);
 	if (!bCamInit) { CamPos = Target; bCamInit = true; }
 	CamPos = FMath::VInterpTo(CamPos, Target, RealDt, CamLag);
 	if (!FMath::IsFinite(CamPos.X) || !FMath::IsFinite(CamPos.Y) || !FMath::IsFinite(CamPos.Z)) CamPos = Target;

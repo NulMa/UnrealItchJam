@@ -1,0 +1,132 @@
+#include "FCCat.h"
+#include "FCSpriteComponent.h"
+#include "FCNekormancerProp.h"
+#include "FCPencilCharacter.h"
+#include "FCSwingComponent.h"
+#include "FCSound.h"
+#include "Components/SphereComponent.h"
+#include "Engine/Texture2D.h"
+#include "Kismet/GameplayStatics.h"
+#include "DrawDebugHelpers.h"
+
+AFCCat::AFCCat()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("Root")));
+	Sprite = CreateDefaultSubobject<UFCSpriteComponent>(TEXT("Sprite"));
+	Sprite->SetupAttachment(RootComponent);
+	HitSphere = CreateDefaultSubobject<USphereComponent>(TEXT("HitSphere"));
+	HitSphere->SetupAttachment(RootComponent);
+	HitSphere->InitSphereRadius(110.f);
+	HitSphere->SetCollisionEnabled(ECollisionEnabled::NoCollision);  // enabled once the dash starts
+	HitSphere->SetCollisionResponseToAllChannels(ECR_Ignore);
+	HitSphere->SetCollisionResponseToChannel(ECC_Visibility, ECR_Block);
+	HitSphere->SetGenerateOverlapEvents(false);
+	HitSphere->SetHiddenInGame(true);
+}
+
+void AFCCat::BeginPlay()
+{
+	Super::BeginPlay();
+	TexA = LoadObject<UTexture2D>(nullptr, TEXT("/Game/AniDoodle/Sprites/Nekormancer_mariocatA.Nekormancer_mariocatA"));
+	TexB = LoadObject<UTexture2D>(nullptr, TEXT("/Game/AniDoodle/Sprites/Nekormancer_mariocatB.Nekormancer_mariocatB"));
+	if (TexA) Sprite->SetSprite(TexA, 4, 10.f); else UE_LOG(LogTemp, Error, TEXT("FC: missing cat texture A"));
+	FaceDir(Dir);
+}
+
+void AFCCat::FaceDir(const FVector& D)
+{
+	Sprite->SetFlip(bArtFacesRight ? D.X < 0.f : D.X > 0.f);
+}
+
+void AFCCat::Init(AFCNekormancerProp* InBoss, const FVector& InSpawn, const FVector& InBait, float InTelegraphTime)
+{
+	Boss = InBoss;
+	SpawnPt = InSpawn; BaitPt = InBait; TelegraphTime = InTelegraphTime;
+	Dir = FVector(InBait.X - InSpawn.X, 0.f, InBait.Z - InSpawn.Z).GetSafeNormal();
+	if (Dir.IsNearlyZero()) Dir = FVector(1, 0, 0);
+	SetActorLocation(InSpawn);
+	if (Sprite) FaceDir(Dir);
+}
+
+void AFCCat::ReceiveFCHit(float Damage, int32 Stage, const FVector& HitDir)
+{
+	if (State == EState::Telegraph) return;
+	DrawDebugString(GetWorld(), GetActorLocation() + FVector(0, 80.f, 150.f), TEXT("SWAT!"), nullptr, FColor::White, 0.8f, false, 3.f);
+	Destroy();
+}
+
+void AFCCat::Tick(float DeltaTime)
+{
+	Super::Tick(DeltaTime);
+	DeltaTime = FMath::Clamp(FMath::IsFinite(DeltaTime) ? DeltaTime : 0.f, 0.f, 1.f / 30.f);
+	Age += DeltaTime; StateT += DeltaTime;
+	AFCPencilCharacter* P = Cast<AFCPencilCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
+
+	if (State == EState::Telegraph)
+	{
+		const float A = FMath::Clamp(StateT / FMath::Max(0.01f, TelegraphTime), 0.f, 1.f);
+		const float Pulse = 0.5f + 0.5f * FMath::Sin(StateT * (16.f + 30.f * A));
+		const FColor Col = FLinearColor(1.f, 0.15f * (1.f - Pulse), 0.02f, 1.f).ToFColor(true);
+		const FVector From = SpawnPt + FVector(0, 40.f, 0), To = BaitPt + Dir * 600.f + FVector(0, 40.f, 0);
+		DrawDebugLine(GetWorld(), From, To, Col, false, 0.f, SDPG_Foreground, 6.f + 14.f * Pulse * (0.3f + A));
+		Sprite->SetTint(FMath::Lerp(FLinearColor::White, FLinearColor(1.f, 0.3f, 0.02f, 1.f), 0.3f + 0.5f * Pulse));
+		if (StateT >= TelegraphTime)
+		{
+			State = EState::Dash; StateT = 0.f;
+			Vel = Dir * DashSpeed;
+			Sprite->SetTint(FLinearColor::White);
+			HitSphere->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+		}
+		return;
+	}
+
+	const FVector Prev = GetActorLocation();
+	FVector Next = Prev + Vel * DeltaTime;
+	if (!Next.ContainsNaN()) SetActorLocation(Next); else { Destroy(); return; }
+
+	if (State == EState::Dash)
+	{
+		if (P && !bHitPlayer)
+		{
+			const FVector PL = P->GetActorLocation();
+			const FVector Seg = Next - Prev;
+			const float L2 = Seg.SizeSquared();
+			const float T = L2 > KINDA_SMALL_NUMBER ? FMath::Clamp(FVector::DotProduct(PL - Prev, Seg) / L2, 0.f, 1.f) : 0.f;
+			const FVector Closest = Prev + Seg * T;
+			if (FVector(Closest.X - PL.X, 0.f, Closest.Z - PL.Z).Size() < PlayerHitRadius + 30.f)
+			{
+				float Stagger = 0.f;
+				if (P->Swing && P->Swing->IsParryWindowActive() && P->Swing->TryParry(this, Stagger))
+				{
+					bReflected = true; State = EState::Reflected; StateT = 0.f; Age = 0.f;
+					FVector Target = Boss.IsValid() ? Boss->GetBodyCenter() : Prev - Dir * 1000.f;
+					Vel = FVector(Target.X - Next.X, 0.f, Target.Z - Next.Z).GetSafeNormal() * ReflectSpeed;
+					if (Vel.IsNearlyZero()) Vel = -Dir * ReflectSpeed;
+					FaceDir(Vel);
+					if (TexB) Sprite->SetSprite(TexB, 4, 12.f);
+					Sprite->SetTint(FLinearColor(0.6f, 1.f, 1.f, 1.f));
+					DrawDebugString(GetWorld(), PL + FVector(0, 80.f, 220.f), TEXT("PARRY!"), nullptr, FColor::Cyan, 1.5f, false, 5.f);
+					UE_LOG(LogTemp, Log, TEXT("FC: CAT PARRIED"));
+					return;
+				}
+				else if (!P->bInvulnerable && P->TakeHit(1, Vel))
+				{
+					bHitPlayer = true;
+					UE_LOG(LogTemp, Log, TEXT("FC: cat hit player"));
+				}
+			}
+		}
+		if (FVector::DotProduct(Next - BaitPt, Dir) > 600.f || Age > 8.f) Destroy();
+		return;
+	}
+
+	// Reflected: fly into the boss body.
+	if (Boss.IsValid() && Boss->OverlapsBody(Next, 60.f))
+	{
+		Boss->CatImpact(Next, Vel.GetSafeNormal());
+		Destroy();
+		return;
+	}
+	if (StateT > 3.f || FVector::DistSquared(Next, Prev) > 1e10f) Destroy();
+}

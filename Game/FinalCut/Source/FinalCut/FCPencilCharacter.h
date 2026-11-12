@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
+#include "Containers/Ticker.h"
 #include "FCPencilCharacter.generated.h"
 
 class UCameraComponent;
@@ -24,6 +25,11 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Test") void TestParryPress();
 	UFUNCTION(BlueprintCallable, Category = "Test") void TestSwingPress();
 	UFUNCTION(BlueprintCallable, Category = "Test") void TestSwingRelease();
+	UFUNCTION(BlueprintCallable, Category = "Test") int32 GetPlayerHP() const { return PlayerHP; }
+	UFUNCTION(BlueprintCallable, Category = "Test") int32 GetTakeNumber() const { return TakeNumber; }
+	/** Boss damage: false if ignored (i-frames, dash, dying). Loses HP, 0.8 s invulnerability + blink, knockback, hurt sound. */
+	bool TakeHit(int32 Damage, const FVector& KnockDir);
+	UPROPERTY(EditAnywhere, Category = "Health") int32 MaxPlayerHP = 5;
 	void AddCameraShake(float AmpCm, float Duration);
 	/** Directional camera shove (XZ), decays over ~0.15 s real time. */
 	void AddCameraKick(const FVector& Dir, float AmpCm);
@@ -93,5 +99,14 @@ private:
 	FVector CamKick = FVector::ZeroVector;
 	float LeanDeg = 0.f;
 	float HurtLeft = 0.f;
+	int32 PlayerHP = 5, TakeNumber = 1;
+	float InvulLeft = 0.f, CamBossBlend = 0.f;
+	bool bDying = false;
+	FVector StartLoc = FVector::ZeroVector;
+	TWeakObjectPtr<class AFCNekormancerProp> Boss;
+	FTSTicker::FDelegateHandle CutHandle;
+	void StartCut();
+	void RestartTake();
+	void DrawHUD();
 	float ShakeAmp = 0.f, ShakeDur = 0.1f, ShakeLeft = 0.f;
 };
