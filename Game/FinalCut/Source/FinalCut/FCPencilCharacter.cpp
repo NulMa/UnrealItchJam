@@ -2,6 +2,8 @@
 #include "FCSwingComponent.h"
 #include "FCSound.h"
 #include "FCDotWeapon.h"
+#include "FCWeaponEditorWidget.h"
+#include "Blueprint/UserWidget.h"
 #include "FCNekormancerProp.h"
 #include "FCCat.h"
 #include "EngineUtils.h"
@@ -106,6 +108,7 @@ void AFCPencilCharacter::SetupPlayerInputComponent(UInputComponent* In)
 	In->BindKey(EKeys::Two, IE_Pressed, this, &AFCPencilCharacter::P2);
 	In->BindKey(EKeys::Three, IE_Pressed, this, &AFCPencilCharacter::P3);
 	In->BindKey(EKeys::Four, IE_Pressed, this, &AFCPencilCharacter::P4);
+	In->BindKey(EKeys::Tab, IE_Pressed, this, &AFCPencilCharacter::ToggleWeaponEditor).bExecuteWhenPaused = true;
 }
 
 void AFCPencilCharacter::ToggleDebug() { GFCDebugHitboxes = !GFCDebugHitboxes; }
@@ -350,4 +353,66 @@ void AFCPencilCharacter::AddCameraKick(const FVector& Dir, float AmpCm)
 {
 	const FVector D = FVector(Dir.X, 0.f, Dir.Z).GetSafeNormal();
 	CamKick = D * AmpCm;
+}
+
+void AFCPencilCharacter::ApplyWeaponArt(const TArray<FString>& Rows, const FString& Name)
+{
+	if (!Weapon) return;
+	Weapon->BuildFromArt(Rows, Name);
+	if (Swing) Swing->ResetToRest();
+}
+
+float AFCPencilCharacter::GetWeaponMass() const { return Weapon ? Weapon->Mass : 0.f; }
+float AFCPencilCharacter::GetWeaponInertia() const { return Weapon ? Weapon->Inertia : 0.f; }
+
+void AFCPencilCharacter::OpenWeaponEditor()
+{
+	APlayerController* PC = Cast<APlayerController>(GetController());
+	if (!PC || bEditorOpen) return;
+	if (!EditorWidget) EditorWidget = CreateWidget<UFCWeaponEditorWidget>(PC, UFCWeaponEditorWidget::StaticClass());
+	if (!EditorWidget) return;
+	EditorWidget->OpenFor(this);
+	EditorWidget->AddToViewport(100);
+	bEditorOpen = true;
+	UGameplayStatics::SetGamePaused(this, true);
+	FInputModeGameAndUI Mode;
+	Mode.SetWidgetToFocus(EditorWidget->TakeWidget());
+	Mode.SetHideCursorDuringCapture(false);
+	Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+	PC->SetInputMode(Mode);
+	PC->bShowMouseCursor = true;
+}
+
+void AFCPencilCharacter::CloseWeaponEditor()
+{
+	if (!bEditorOpen) return;
+	bEditorOpen = false;
+	if (EditorWidget) EditorWidget->RemoveFromParent();
+	UGameplayStatics::SetGamePaused(this, false);
+	if (APlayerController* PC = Cast<APlayerController>(GetController()))
+	{
+		FInputModeGameAndUI Mode;
+		Mode.SetHideCursorDuringCapture(false);
+		Mode.SetLockMouseToViewportBehavior(EMouseLockMode::LockInFullscreen);
+		PC->SetInputMode(Mode);
+		PC->bShowMouseCursor = true;
+	}
+}
+
+void AFCPencilCharacter::EditorSetCell(int32 X, int32 Y, int32 V)
+{
+	OpenWeaponEditor();
+	if (EditorWidget) EditorWidget->EditorSetCell(X, Y, V);
+}
+
+bool AFCPencilCharacter::EditorApply()
+{
+	OpenWeaponEditor();
+	return EditorWidget ? EditorWidget->EditorApply() : false;
+}
+
+FString AFCPencilCharacter::EditorGetStatsText()
+{
+	OpenWeaponEditor();
+	return EditorWidget ? EditorWidget->EditorGetStatsText() : FString();
 }

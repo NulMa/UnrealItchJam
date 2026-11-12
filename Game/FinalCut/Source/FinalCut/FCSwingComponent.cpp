@@ -370,7 +370,7 @@ void UFCSwingComponent::Sweep(const TArray<FVector>& Prev, const TArray<FVector>
 		if (!GetWorld()->SweepMultiByChannel(Hits, Prev[i], Cur[i], FQuat::Identity, ECC_Visibility, Sphere, Q)) continue;
 		const float V = W * Col.DistM;
 		const float Impact = Col.Mass * V;
-		const float Dmg = Col.Mass * FMath::Pow(V, DamageExponent) * DamageScale;
+		const float Dmg = DamageAt(Col.Mass, W, Col.DistM);
 		for (const FHitResult& Hit : Hits)
 		{
 			AActor* T = Hit.GetActor();
@@ -464,4 +464,30 @@ void UFCSwingComponent::EndPlay(const EEndPlayReason::Type Reason)
 		UGameplayStatics::SetGlobalTimeDilation(this, 1.f);
 	}
 	Super::EndPlay(Reason);
+}
+
+FFCSwingPlan UFCSwingComponent::PlanFrontSwing(float InInertia, float InReach) const
+{
+	FFCSwingPlan P;
+	const AFCPencilCharacter* C = Cast<AFCPencilCharacter>(GetOwner());
+	const float Tt = FMath::Clamp((InInertia - IDagger) / (IHammer - IDagger), 0.f, 1.f);
+	float TMin = LowEndMinDeg;
+	const float R = InReach * 100.f;
+	if (R >= 1.f)
+	{
+		const float H = HandleOffset.Z + (C ? C->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() : 45.f);
+		TMin = -FMath::RadiansToDegrees(FMath::Asin(FMath::Min(1.f, H / R)));
+	}
+	const float Low = FMath::Max(TMin, LowEndMinDeg);
+	const float Pull = FMath::Lerp(8.f, 14.f, Tt);
+	const float ATo = FMath::Max(HighAngleDeg + Pull, TMin);
+	const float Travel = FMath::Max(0.f, FMath::Abs(ATo - Low) - Pull * 1.5f);
+	P.T = Tt;
+	P.Antic = FMath::Lerp(0.04f, 0.15f, Tt) + Travel / 110.f * FMath::Lerp(0.07f, 0.20f, Tt);
+	P.Strike = FMath::Lerp(0.05f, 0.13f, Tt);
+	P.Hold = FMath::Lerp(0.06f, 0.12f, Tt);
+	P.Recover = FMath::Lerp(0.12f, 0.30f, Tt);
+	P.PeakOmega = FMath::Max(0.01f, FMath::DegreesToRadians(FMath::Abs(Low - ATo)) * 2.2f / P.Strike);
+	P.PeakTip = P.PeakOmega * InReach;
+	return P;
 }

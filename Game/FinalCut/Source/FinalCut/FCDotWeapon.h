@@ -14,6 +14,18 @@ struct FFCColumn
 	float DistM = 0.f;                      // distance from handle in meters
 };
 
+/** Mass properties computed from a grid, without spawning. */
+struct FFCWeaponProps
+{
+	bool bValid = false;
+	float Mass = 0.f, Inertia = 0.f, Reach = 0.f, Cp = 1.f, Sp = 0.f;
+	FVector2D COM = FVector2D::ZeroVector;
+	FIntPoint Handle = FIntPoint(-1, -1);  // (row, col)
+	TArray<FFCColumn> Columns;
+	TArray<int32> ColKeys;  // column key per Columns entry
+	TArray<int32> CellCol;  // row*MaxGrid+col -> column key (INT32_MIN = empty)
+};
+
 /** Pixel-art weapon: grid -> procedural mesh + mass properties. Local +X = handle -> tip. */
 UCLASS()
 class AFCDotWeapon : public AActor
@@ -30,6 +42,11 @@ public:
 	/** Rows of ". w g b H" characters (H = handle, gray mass). */
 	void BuildFromArt(const TArray<FString>& Rows, const FString& Name);
 	void BuildPreset(int32 Index);
+	/** Same physics as BuildFromArt, no spawn. Returns false if the grid is empty. */
+	static bool ComputeProps(const TArray<FString>& Rows, FFCWeaponProps& Out);
+	static TArray<FString> PresetArt(int32 Index, FString& Name);
+	static const float CellMassTable[4];  // index 0..3 = empty,white,gray,black (kg)
+	TArray<FString> Art;
 
 	/** Handle at HandleWorld, weapon angle ThetaDeg (0 = horizontal forward, +90 = up). */
 	void SetPose(const FVector& HandleWorld, float ThetaDeg, bool bFacingRight);

@@ -14,6 +14,9 @@ enum class EFCSwingState : uint8 { Rest, Windup, Swing, Brake, Recover, Charge, 
  * Rigid-body pendulum swing about the handle (angle theta in the XZ plane).
  * Torque-driven swing -> brake (overshoot grows with weight) -> PD recovery to rest pose A(-55) / B(+55).
  */
+/** Nominal front-swing numbers for a weapon (editor preview). */
+struct FFCSwingPlan { float T = 0.f, Antic = 0.f, Strike = 0.f, Hold = 0.f, Recover = 0.f, PeakOmega = 0.f, PeakTip = 0.f; };
+
 UCLASS(ClassGroup = (FinalCut), meta = (BlueprintSpawnableComponent))
 class UFCSwingComponent : public UActorComponent
 {
@@ -37,6 +40,10 @@ public:
 	float ParryRecoveryLen() const { return FMath::Lerp(0.20f, 0.45f, ParryT()); }
 	FString GetStateText() const;
 	float ParryT() const;
+	/** Same formulas as StartSwing for a nominal overhead-to-low front swing, without a spawned weapon. */
+	FFCSwingPlan PlanFrontSwing(float InInertia, float InReach) const;
+	/** Hit damage of a column: mass x (omega * dist)^k x DamageScale. */
+	float DamageAt(float ColMass, float InOmega, float DistM) const { return ColMass * FMath::Pow(InOmega * DistM, DamageExponent) * DamageScale; }
 	/** External juice (cat reflect etc.): real-time hit-stop, optional slow-mo tail. */
 	void PlayTimeFx(float StopTime, bool bSlowMo) { StartTimeFx(StopTime, bSlowMo); }
 	float GetCharge() const { return Charge; }

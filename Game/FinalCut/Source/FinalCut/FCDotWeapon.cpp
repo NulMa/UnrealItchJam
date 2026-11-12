@@ -51,7 +51,7 @@ void AFCDotWeapon::UpdateTrail(const TArray<FVector>& Inner, const TArray<FVecto
 	Trail->CreateMeshSection_LinearColor(0, V, T, Nrm, UV, C, Tan, false);
 }
 
-static TArray<FString> PresetArt(int32 I, FString& Name)
+TArray<FString> AFCDotWeapon::PresetArt(int32 I, FString& Name)
 {
 	switch (I)
 	{
@@ -84,9 +84,73 @@ void AFCDotWeapon::BuildPreset(int32 Index)
 	BuildFromArt(Rows, Name);
 }
 
+const float AFCDotWeapon::CellMassTable[4] = { 0.f, 2.f, 3.f, 3.5f };
+
+bool AFCDotWeapon::ComputeProps(const TArray<FString>& Rows, FFCWeaponProps& P)
+{
+	P = FFCWeaponProps();
+	const int32 H = FMath::Min(Rows.Num(), MaxGrid);
+	auto Val = [&](int32 r, int32 c) -> int32
+	{
+		if (r < 0 || r >= H || c < 0 || c >= MaxGrid || !Rows[r].IsValidIndex(c)) return 0;
+		switch (Rows[r][c]) { case 'w': return 1; case 'g': case 'H': return 2; case 'b': return 3; default: return 0; }
+	};
+	auto CellPos = [&](int32 r, int32 c) { return FVector2D((c + 0.5f) * CellCm, (H - 1 - r + 0.5f) * CellCm); };
+
+	FIntPoint Hd(-1, -1);
+	for (int32 r = 0; r < H && Hd.X < 0; ++r)
+		for (int32 c = 0; c < MaxGrid; ++c)
+			if (Rows[r].IsValidIndex(c) && Rows[r][c] == 'H') { Hd = FIntPoint(r, c); break; }
+	for (int32 r = 0; r < H && Hd.X < 0; ++r)
+		for (int32 c = 0; c < MaxGrid; ++c)
+			if (Val(r, c)) { Hd = FIntPoint(r, c); break; }
+	if (Hd.X < 0) return false;
+	P.Handle = Hd;
+	const FVector2D HP = CellPos(Hd.X, Hd.Y);
+
+	float TipD2 = 0.f; FVector2D Tip = FVector2D::ZeroVector;
+	for (int32 r = 0; r < H; ++r)
+		for (int32 c = 0; c < MaxGrid; ++c)
+			if (Val(r, c)) { FVector2D d = CellPos(r, c) - HP; if (d.SizeSquared() > TipD2) { TipD2 = d.SizeSquared(); Tip = d; } }
+	const float Phi = TipD2 > 0.f ? FMath::Atan2(Tip.Y, Tip.X) : 0.f;
+	P.Cp = FMath::Cos(Phi); P.Sp = FMath::Sin(Phi);
+	const float Cp = P.Cp, Sp = P.Sp;
+	P.Reach = FMath::Sqrt(TipD2) / 100.f;
+
+	FVector2D MR = FVector2D::ZeroVector;
+	TMap<int32, FVector> Col;  // key = column index, value = (mass, m*x, m*z)
+	const float S = CellCm / 100.f;
+	P.CellCol.Init(INT32_MIN, H * MaxGrid);
+	for (int32 r = 0; r < H; ++r)
+		for (int32 c = 0; c < MaxGrid; ++c)
+		{
+			const int32 v = Val(r, c);
+			if (!v) continue;
+			const float m = CellMassTable[v];
+			const FVector2D d = CellPos(r, c) - HP;
+			const FVector2D p(d.X * Cp + d.Y * Sp, -d.X * Sp + d.Y * Cp);  // rotated, cm
+			P.Mass += m; MR += m * p;
+			P.Inertia += m * ((p.SizeSquared() / 10000.f) + S * S / 6.f);
+			const int32 Key = FMath::RoundToInt(p.X / CellCm);
+			Col.FindOrAdd(Key) += FVector(m, m * p.X, m * p.Y);
+			P.CellCol[r * MaxGrid + c] = Key;
+		}
+	P.COM = P.Mass > 0.f ? MR / P.Mass / 100.f : FVector2D::ZeroVector;
+	Col.KeySort([](int32 A, int32 B) { return A < B; });
+	for (const TPair<int32, FVector>& KV : Col)
+	{
+		FFCColumn C; C.Mass = KV.Value.X; C.Pos = FVector2D(KV.Value.Y, KV.Value.Z) / KV.Value.X; C.DistM = C.Pos.Size() / 100.f;
+		P.Columns.Add(C);
+		P.ColKeys.Add(KV.Key);
+	}
+	P.bValid = true;
+	return true;
+}
+
 void AFCDotWeapon::BuildFromArt(const TArray<FString>& Rows, const FString& Name)
 {
 	PresetName = Name;
+	Art = Rows;
 	Columns.Reset();
 	Mesh->ClearAllMeshSections();
 	const int32 H = FMath::Min(Rows.Num(), MaxGrid);
@@ -95,56 +159,15 @@ void AFCDotWeapon::BuildFromArt(const TArray<FString>& Rows, const FString& Name
 		if (r < 0 || r >= H || c < 0 || c >= MaxGrid || !Rows[r].IsValidIndex(c)) return 0;
 		switch (Rows[r][c]) { case 'w': return 1; case 'g': case 'H': return 2; case 'b': return 3; default: return 0; }
 	};
-	static const float CellMass[] = { 0.f, 2.f, 3.f, 3.5f };
 	static const FLinearColor CellColor[] = { FLinearColor::Black, FLinearColor(0.95f, 0.95f, 0.95f), FLinearColor(0.55f, 0.55f, 0.55f), FLinearColor(0.10f, 0.10f, 0.16f) };
-	// Cell centre in grid space (cm): X right, Z up.
 	auto CellPos = [&](int32 r, int32 c) { return FVector2D((c + 0.5f) * CellCm, (H - 1 - r + 0.5f) * CellCm); };
 
-	// Handle cell ('H', else first filled cell).
-	FIntPoint Hd(-1, -1);
-	for (int32 r = 0; r < H && Hd.X < 0; ++r)
-		for (int32 c = 0; c < MaxGrid; ++c)
-			if (Rows[r].IsValidIndex(c) && Rows[r][c] == 'H') { Hd = FIntPoint(r, c); break; }
-	for (int32 r = 0; r < H && Hd.X < 0; ++r)
-		for (int32 c = 0; c < MaxGrid; ++c)
-			if (Val(r, c)) { Hd = FIntPoint(r, c); break; }
-	if (Hd.X < 0) return;
-	const FVector2D HP = CellPos(Hd.X, Hd.Y);
-
-	// Tip = farthest cell; rotate so tip lies on +X.
-	float TipD2 = 0.f; FVector2D Tip = FVector2D::ZeroVector;
-	for (int32 r = 0; r < H; ++r)
-		for (int32 c = 0; c < MaxGrid; ++c)
-			if (Val(r, c)) { FVector2D d = CellPos(r, c) - HP; if (d.SizeSquared() > TipD2) { TipD2 = d.SizeSquared(); Tip = d; } }
-	const float Phi = TipD2 > 0.f ? FMath::Atan2(Tip.Y, Tip.X) : 0.f;
-	const float Cp = FMath::Cos(Phi), Sp = FMath::Sin(Phi);
+	FFCWeaponProps P;
+	if (!ComputeProps(Rows, P)) return;
+	const FVector2D HP = CellPos(P.Handle.X, P.Handle.Y);
+	const float Cp = P.Cp, Sp = P.Sp;
 	auto RotXZ = [&](const FVector& V) { return FVector(V.X * Cp + V.Z * Sp, V.Y, -V.X * Sp + V.Z * Cp); };
-	Reach = FMath::Sqrt(TipD2) / 100.f;
-
-	// Mass properties + columns.
-	Mass = 0.f; Inertia = 0.f;
-	FVector2D MR = FVector2D::ZeroVector;
-	TMap<int32, FVector> Col;  // key = column index, value = (mass, m*x, m*z)
-	const float S = CellCm / 100.f;
-	for (int32 r = 0; r < H; ++r)
-		for (int32 c = 0; c < MaxGrid; ++c)
-		{
-			const int32 v = Val(r, c);
-			if (!v) continue;
-			const float m = CellMass[v];
-			const FVector2D d = CellPos(r, c) - HP;
-			const FVector2D p(d.X * Cp + d.Y * Sp, -d.X * Sp + d.Y * Cp);  // rotated, cm
-			Mass += m; MR += m * p;
-			Inertia += m * ((p.SizeSquared() / 10000.f) + S * S / 6.f);
-			Col.FindOrAdd(FMath::RoundToInt(p.X / CellCm)) += FVector(m, m * p.X, m * p.Y);
-		}
-	COM = Mass > 0.f ? MR / Mass / 100.f : FVector2D::ZeroVector;
-	Col.KeySort([](int32 A, int32 B) { return A < B; });
-	for (const TPair<int32, FVector>& KV : Col)
-	{
-		FFCColumn C; C.Mass = KV.Value.X; C.Pos = FVector2D(KV.Value.Y, KV.Value.Z) / KV.Value.X; C.DistM = C.Pos.Size() / 100.f;
-		Columns.Add(C);
-	}
+	Reach = P.Reach; Mass = P.Mass; Inertia = P.Inertia; COM = P.COM; Columns = P.Columns;
 
 	// Mesh: one box per cell, faces against neighbours omitted.
 	struct FFace { FVector N, U, V; int32 Dr, Dc; };

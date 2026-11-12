@@ -1,0 +1,136 @@
+#pragma once
+#include "CoreMinimal.h"
+#include "Blueprint/UserWidget.h"
+#include "Components/Widget.h"
+#include "GameFramework/SaveGame.h"
+#include "FCDotWeapon.h"
+#include "FCWeaponEditorWidget.generated.h"
+
+class AFCPencilCharacter;
+class UFCWeaponEditorWidget;
+class UTextBlock;
+class UButton;
+
+USTRUCT()
+struct FFCPresetSlot
+{
+	GENERATED_BODY()
+	UPROPERTY() FString Name;
+	UPROPERTY() TArray<FString> Rows;
+};
+
+/** Save slot "WeaponPresets": 5 weapon grids. */
+UCLASS()
+class UFCWeaponPresets : public USaveGame
+{
+	GENERATED_BODY()
+public:
+	UPROPERTY() TArray<FFCPresetSlot> Slots;
+};
+
+/** Slate-painted dot grid (UMG wrapper). */
+UCLASS()
+class UFCWeaponGridWidget : public UWidget
+{
+	GENERATED_BODY()
+public:
+	TWeakObjectPtr<UFCWeaponEditorWidget> Editor;
+	virtual void ReleaseSlateResources(bool bReleaseChildren) override;
+protected:
+	virtual TSharedRef<SWidget> RebuildWidget() override;
+};
+
+/** Weapon editing room ("편집실"). Layout built entirely in C++. */
+UCLASS()
+class UFCWeaponEditorWidget : public UUserWidget
+{
+	GENERATED_BODY()
+public:
+	static constexpr int32 N = AFCDotWeapon::MaxGrid;   // 24
+	static constexpr float CellPx = 22.f;
+
+	UPROPERTY(EditAnywhere, Category = "Limits") int32 MaxDots = 140;
+	/** Hammer preset = 114.5 kg. */
+	UPROPERTY(EditAnywhere, Category = "Limits") float MaxWeight = 115.f;
+
+	virtual bool Initialize() override;
+	virtual FReply NativeOnKeyDown(const FGeometry& G, const FKeyEvent& E) override;
+	virtual FReply NativeOnMouseButtonDown(const FGeometry& G, const FPointerEvent& E) override { return FReply::Handled(); }
+	virtual FReply NativeOnMouseButtonUp(const FGeometry& G, const FPointerEvent& E) override { return FReply::Handled(); }
+
+	/** Load the player's current weapon into the grid. */
+	void OpenFor(AFCPencilCharacter* P);
+
+	// --- Test hooks. V: 0 erase, 1 white, 2 gray, 3 black, 4 handle. X = column, Y = row. ---
+	UFUNCTION(BlueprintCallable, Category = "Test") void EditorSetCell(int32 X, int32 Y, int32 V);
+	UFUNCTION(BlueprintCallable, Category = "Test") bool EditorApply();
+	UFUNCTION(BlueprintCallable, Category = "Test") FString EditorGetStatsText() const { return StatsStr + TEXT("\n") + ConstraintStr; }
+
+	// --- Used by the grid painter ---
+	uint8 GetCell(int32 X, int32 Y) const { return Cells[Y * N + X]; }
+	FIntPoint GetHandle() const { return Handle; }  // (row, col)
+	bool IsDisconnected(int32 X, int32 Y) const { return Cells[Y * N + X] && !Reach[Y * N + X]; }
+	bool ShowHeat() const { return bHeat; }
+	float GetHeatT(int32 X, int32 Y) const { return HeatT[Y * N + X]; }
+	bool GetCOMCell(FVector2D& Out) const { Out = COMCell; return bHasStats; }
+	void BeginStroke();
+	void EndStroke();
+	void StrokeAt(int32 X, int32 Y, bool bErase);
+
+	// --- Button handlers ---
+	UFUNCTION() void OnWhite() { Brush = 1; Recompute(); }
+	UFUNCTION() void OnGray() { Brush = 2; Recompute(); }
+	UFUNCTION() void OnBlack() { Brush = 3; Recompute(); }
+	UFUNCTION() void OnEraser() { Brush = 0; Recompute(); }
+	UFUNCTION() void OnHandle() { Brush = 4; Recompute(); }
+	UFUNCTION() void OnUndo() { Undo(); }
+	UFUNCTION() void OnClear();
+	UFUNCTION() void OnHeat() { bHeat = !bHeat; Recompute(); }
+	UFUNCTION() void OnSlot1() { SelectSlot(0); }
+	UFUNCTION() void OnSlot2() { SelectSlot(1); }
+	UFUNCTION() void OnSlot3() { SelectSlot(2); }
+	UFUNCTION() void OnSlot4() { SelectSlot(3); }
+	UFUNCTION() void OnSlot5() { SelectSlot(4); }
+	UFUNCTION() void OnSave();
+	UFUNCTION() void OnLoad();
+	UFUNCTION() void OnApply() { EditorApply(); }
+	UFUNCTION() void OnClose();
+
+private:
+	struct FSnap { TArray<uint8> Cells; FIntPoint Handle; };
+
+	void BuildLayout();
+	UButton* MakeBtn(const TCHAR* Label, UTextBlock** OutText = nullptr);
+	UTextBlock* MakeText(const FString& S, int32 Size, const FLinearColor& C);
+	void SetCell(int32 X, int32 Y, int32 V);
+	void PushUndo();
+	void Undo();
+	void SelectSlot(int32 I);
+	void LoadRows(const TArray<FString>& Rows);
+	TArray<FString> GridToRows() const;
+	void LoadPresetsFromDisk();
+	void Recompute();
+	bool Validate(FString& Reason) const;
+
+	bool bBuilt = false, bHeat = false, bHasStats = false, bStroke = false;
+	TWeakObjectPtr<AFCPencilCharacter> Pawn;
+	TArray<uint8> Cells;
+	TArray<uint8> Reach;     // 1 = connected to the handle
+	TArray<float> HeatT;
+	FIntPoint Handle = FIntPoint(-1, -1);
+	FVector2D COMCell = FVector2D::ZeroVector;  // grid-cell units (col,row)
+	int32 Brush = 1, ActiveSlot = 0, Dots = 0, Disconnected = 0;
+	float TotalMass = 0.f;
+	FString StatsStr, ConstraintStr, NoticeStr;
+	TArray<FSnap> UndoStack;
+	FSnap StrokeStart;
+
+	UPROPERTY() TObjectPtr<UFCWeaponPresets> Presets;
+	UPROPERTY() TObjectPtr<UTextBlock> StatsText;
+	UPROPERTY() TObjectPtr<UTextBlock> ConstraintText;
+	UPROPERTY() TObjectPtr<UTextBlock> LegendText;
+	UPROPERTY() TArray<TObjectPtr<UButton>> BrushBtns;
+	UPROPERTY() TArray<TObjectPtr<UButton>> SlotBtns;
+	UPROPERTY() TObjectPtr<UButton> HeatBtn;
+	UPROPERTY() TObjectPtr<UButton> ApplyBtn;
+};

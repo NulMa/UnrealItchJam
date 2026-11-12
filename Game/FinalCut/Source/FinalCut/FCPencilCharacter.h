@@ -9,6 +9,7 @@ class UFCSpriteComponent;
 class UTexture2D;
 class UFCSwingComponent;
 class AFCDotWeapon;
+class UFCWeaponEditorWidget;
 
 /** Pencil placeholder character: 2.5D side-view movement (XZ plane), mouse-aimed facing, dot-weapon swings. */
 UCLASS()
@@ -34,6 +35,17 @@ public:
 	/** Directional camera shove (XZ), decays over ~0.15 s real time. */
 	void AddCameraKick(const FVector& Dir, float AmpCm);
 	void SelectPreset(int32 Index);
+	/** Rebuild the player weapon from editor art (mesh + physics) and reset the swing. */
+	void ApplyWeaponArt(const TArray<FString>& Rows, const FString& Name);
+	UFUNCTION(BlueprintCallable, Category = "Test") void OpenWeaponEditor();
+	UFUNCTION(BlueprintCallable, Category = "Test") void CloseWeaponEditor();
+	UFUNCTION(BlueprintCallable, Category = "Test") bool IsWeaponEditorOpen() const { return bEditorOpen; }
+	UFUNCTION(BlueprintCallable, Category = "Test") float GetWeaponMass() const;
+	UFUNCTION(BlueprintCallable, Category = "Test") float GetWeaponInertia() const;
+	/** Editor hooks (auto-open the editor). V: 0 erase, 1 white, 2 gray, 3 black, 4 handle; X = column, Y = row. */
+	UFUNCTION(BlueprintCallable, Category = "Test") void EditorSetCell(int32 X, int32 Y, int32 V);
+	UFUNCTION(BlueprintCallable, Category = "Test") bool EditorApply();
+	UFUNCTION(BlueprintCallable, Category = "Test") FString EditorGetStatsText();
 	/** Training-dummy strike landed on the player (no damage): HIT text, red flash, small knockback. */
 	void OnStruck(const FVector& KnockDir);
 
@@ -106,6 +118,9 @@ private:
 	TWeakObjectPtr<class AFCNekormancerProp> Boss;
 	FTSTicker::FDelegateHandle CutHandle;
 	void StartCut();
+	void ToggleWeaponEditor() { if (bEditorOpen) CloseWeaponEditor(); else OpenWeaponEditor(); }
+	bool bEditorOpen = false;
+	UPROPERTY() TObjectPtr<UFCWeaponEditorWidget> EditorWidget;
 	void RestartTake();
 	void DrawHUD();
 	float ShakeAmp = 0.f, ShakeDur = 0.1f, ShakeLeft = 0.f;
