@@ -22,6 +22,7 @@ inline AFCPencilCharacter* GetPencil(const UObject* WCO) { return Cast<AFCPencil
 
 AFCTalchumBoss::AFCTalchumBoss()
 {
+	HandSpread = 380.f;  // fan-hand art sits at the outer edge of its 256 px frame: pull the anchors in so both fans stay on screen
 	Kit.Body = TEXT("Malttugi_Body");
 	Kit.BodyPhase2 = TEXT("Malttugi_BodyCrack");
 	Kit.HandA = TEXT("Malttugi_HandA");

@@ -57,7 +57,7 @@ elif THEME == 'madang':
     for i, x in enumerate(range(X0 - 400, X1 + 400, 900)):
         pick = ['SM_sandbag_wall_section', 'SM_freight_crate_and_sack', 'SM_spirit_lantern', 'SM_sandbag_wall_section', 'SM_folding_camp_chair'][i % 5]
         s0 = {'SM_sandbag_wall_section': 1.7, 'SM_freight_crate_and_sack': 1.8, 'SM_spirit_lantern': 2.4, 'SM_folding_camp_chair': 2.2}[pick]
-        z0 = {'SM_sandbag_wall_section': -215, 'SM_freight_crate_and_sack': -200, 'SM_spirit_lantern': -260, 'SM_folding_camp_chair': -260}[pick]
+        z0 = {'SM_sandbag_wall_section': -290, 'SM_freight_crate_and_sack': -200, 'SM_spirit_lantern': -260, 'SM_folding_camp_chair': -260}[pick]
         put(pick, x + random.uniform(-150, 150), random.uniform(1500, 1700), random.uniform(-25, 25), s0, FG, 'L0', z=z0)
     for x in range(X0, X1, 300):
         if 300 < x < 1700: continue   # keep the boss silhouette clean
@@ -76,7 +76,7 @@ else:
     for i, x in enumerate(range(X0 - 400, X1 + 400, 900)):
         pick = ['SM_scaffolding_section', 'SM_sandbag_wall_section', 'SM_signal_cable_drum', 'SM_rustic_wooden_ladder', 'SM_floodlight_mast'][i % 5]
         s0 = {'SM_scaffolding_section': 1.4, 'SM_sandbag_wall_section': 1.6, 'SM_signal_cable_drum': 2.2, 'SM_rustic_wooden_ladder': 1.8, 'SM_floodlight_mast': 1.3}[pick]
-        z0 = {'SM_scaffolding_section': -420, 'SM_sandbag_wall_section': -215, 'SM_signal_cable_drum': -160, 'SM_rustic_wooden_ladder': -380, 'SM_floodlight_mast': -520}[pick]
+        z0 = {'SM_scaffolding_section': -420, 'SM_sandbag_wall_section': -290, 'SM_signal_cable_drum': -160, 'SM_rustic_wooden_ladder': -380, 'SM_floodlight_mast': -520}[pick]
         put(pick, x + random.uniform(-150, 150), random.uniform(1500, 1700), random.uniform(-25, 25), s0, FG, 'L0', z=z0)
     for x in range(X0, X1, 260):
         pick = random.choice(['SM_freight_crate_and_sack'] * 3 + ['SM_folding_camp_chair', 'SM_vintage_microphone_stand', 'SM_signal_cable_drum', 'SM_spirit_lantern', 'SM_coffin_prop', 'SM_arched_black_cat'])
