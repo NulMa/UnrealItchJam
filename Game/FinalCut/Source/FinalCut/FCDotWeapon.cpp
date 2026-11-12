@@ -84,7 +84,7 @@ void AFCDotWeapon::BuildPreset(int32 Index)
 	BuildFromArt(Rows, Name);
 }
 
-const float AFCDotWeapon::CellMassTable[4] = { 0.f, 2.f, 3.f, 3.5f };
+const float AFCDotWeapon::CellMassTable[5] = { 0.f, 2.f, 3.f, 3.5f, 1.5f };
 
 bool AFCDotWeapon::ComputeProps(const TArray<FString>& Rows, FFCWeaponProps& P)
 {
@@ -93,7 +93,7 @@ bool AFCDotWeapon::ComputeProps(const TArray<FString>& Rows, FFCWeaponProps& P)
 	auto Val = [&](int32 r, int32 c) -> int32
 	{
 		if (r < 0 || r >= H || c < 0 || c >= MaxGrid || !Rows[r].IsValidIndex(c)) return 0;
-		switch (Rows[r][c]) { case 'w': return 1; case 'g': case 'H': return 2; case 'b': return 3; default: return 0; }
+		switch (Rows[r][c]) { case 'w': return 1; case 'g': case 'H': return 2; case 'b': return 3; case 'k': return 4; default: return 0; }
 	};
 	auto CellPos = [&](int32 r, int32 c) { return FVector2D((c + 0.5f) * CellCm, (H - 1 - r + 0.5f) * CellCm); };
 
@@ -157,9 +157,9 @@ void AFCDotWeapon::BuildFromArt(const TArray<FString>& Rows, const FString& Name
 	auto Val = [&](int32 r, int32 c) -> int32
 	{
 		if (r < 0 || r >= H || c < 0 || c >= MaxGrid || !Rows[r].IsValidIndex(c)) return 0;
-		switch (Rows[r][c]) { case 'w': return 1; case 'g': case 'H': return 2; case 'b': return 3; default: return 0; }
+		switch (Rows[r][c]) { case 'w': return 1; case 'g': case 'H': return 2; case 'b': return 3; case 'k': return 4; default: return 0; }
 	};
-	static const FLinearColor CellColor[] = { FLinearColor::Black, FLinearColor(0.88f, 0.85f, 0.78f), FLinearColor(0.55f, 0.53f, 0.50f), FLinearColor(0.12f, 0.11f, 0.10f) };
+	static const FLinearColor CellColor[] = { FLinearColor::Black, FLinearColor(0.88f, 0.85f, 0.78f), FLinearColor(0.55f, 0.53f, 0.50f), FLinearColor(0.12f, 0.11f, 0.10f), FLinearColor(0.95f, 0.45f, 0.12f) };
 	auto CellPos = [&](int32 r, int32 c) { return FVector2D((c + 0.5f) * CellCm, (H - 1 - r + 0.5f) * CellCm); };
 
 	FFCWeaponProps P;

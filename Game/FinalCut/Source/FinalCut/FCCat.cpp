@@ -4,6 +4,7 @@
 #include "FCPencilCharacter.h"
 #include "FCSwingComponent.h"
 #include "FCSound.h"
+#include "FCHittable.h"
 #include "FCHUDWidget.h"
 #include "FCUIStyle.h"
 #include "Components/SphereComponent.h"
@@ -52,9 +53,22 @@ void AFCCat::Init(AFCNekormancerProp* InBoss, const FVector& InSpawn, const FVec
 	if (Sprite) FaceDir(Dir);
 }
 
+void AFCCat::InitFriendly(const FVector& InSpawn, const FVector& InTarget, float InDamage, int32 InStage)
+{
+	bFriendly = true; FriendlyDmg = InDamage; FriendlyStage = FMath::Clamp(InStage, 1, 2);
+	DashSpeed = 2600.f; PlayerHitRadius = 0.f;
+	SpawnPt = InSpawn; BaitPt = InTarget; TelegraphTime = 0.f;
+	Dir = FVector(InTarget.X - InSpawn.X, 0.f, InTarget.Z - InSpawn.Z).GetSafeNormal();
+	if (Dir.IsNearlyZero()) Dir = FVector(1, 0, 0);
+	SetActorLocation(InSpawn);
+	State = EState::Dash; StateT = 0.f; Vel = Dir * DashSpeed;
+	Sprite->SetTint(FLinearColor(1.f, 0.88f, 0.7f, 1.f));  // slightly lighter ink than the boss cats
+	FaceDir(Dir);
+}
+
 void AFCCat::ReceiveFCHit(float Damage, int32 Stage, const FVector& HitDir)
 {
-	if (State == EState::Telegraph) return;
+	if (bFriendly || State == EState::Telegraph) return;
 	UFCHUDWidget::NotifyText(GetActorLocation() + FVector(0, 0, 150.f), TEXT("SWAT!"), FCUI::ColLine, 0.8f);
 	Destroy();
 }
@@ -65,6 +79,32 @@ void AFCCat::Tick(float DeltaTime)
 	DeltaTime = FMath::Clamp(FMath::IsFinite(DeltaTime) ? DeltaTime : 0.f, 0.f, 1.f / 30.f);
 	Age += DeltaTime; StateT += DeltaTime;
 	AFCPencilCharacter* P = Cast<AFCPencilCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
+	if (bFriendly)
+	{
+		const FVector Prev = GetActorLocation();
+		const FVector Next = Prev + Vel * DeltaTime;
+		if (Next.ContainsNaN()) { Destroy(); return; }
+		FCollisionQueryParams Q(SCENE_QUERY_STAT(FCFriendlyCat), false, this);
+		TArray<FHitResult> Hits;
+		if (GetWorld()->SweepMultiByChannel(Hits, Prev, Next, FQuat::Identity, ECC_Visibility, FCollisionShape::MakeSphere(HitSphere->GetScaledSphereRadius()), Q))
+			for (const FHitResult& H : Hits)
+			{
+				AActor* T = H.GetActor();
+				if (!T || T == P || Cast<AFCCat>(T) || FriendlyHit.Contains(T)) continue;
+				if (IFCHittable* Ht = Cast<IFCHittable>(T))
+				{
+					FriendlyHit.Add(T);
+					Ht->ReceiveFCHit(FriendlyDmg, FriendlyStage, Dir);
+					Ht->ReceiveFCKnockback(FVector(Dir.X, 0.f, 0.f) * 250.f);
+					UFCHUDWidget::NotifyDamage(T->GetActorLocation() + FVector(0, 0, 130.f), FriendlyDmg, FriendlyStage);
+					FFCSound::PlayAt(this, TEXT("hit_s"), 5, H.ImpactPoint.IsZero() ? T->GetActorLocation() : FVector(H.ImpactPoint), 0.8f, 1.2f);
+				}
+			}
+		SetActorLocation(Next);
+		if (FVector::DotProduct(Next - BaitPt, Dir) > 1200.f || Age > 3.f) Destroy();
+		return;
+	}
+
 
 	if (State == EState::Telegraph)
 	{

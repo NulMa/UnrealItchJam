@@ -56,7 +56,7 @@ public:
 	bool IsRehearsalEverDone() const { return bRehearsalEverDone; }
 	bool IsInputBlocked() const { return Flow == EFCFlow::Cut || Flow == EFCFlow::SceneSelect; }
 	// Notifications from gameplay actors.
-	void OnTargetHit(AActor* Target, bool bSlam);
+	void OnTargetHit(AActor* Target, bool bSlam, float Dmg = 0.f, int32 Stage = 0);
 	void OnParrySuccess(AActor* Dummy);
 	void OnBossDefeated();
 	AFCNekormancerProp* GetBoss() const { return Boss.Get(); }
@@ -78,6 +78,13 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Test") void EditorSetCell(int32 X, int32 Y, int32 V);
 	UFUNCTION(BlueprintCallable, Category = "Test") bool EditorApply();
 	UFUNCTION(BlueprintCallable, Category = "Test") FString EditorGetStatsText();
+	/** Neko core (boss drop). Persisted in the progress save. */
+	UFUNCTION(BlueprintCallable, Category = "Test") void GrantNekoCore();
+	UFUNCTION(BlueprintCallable, Category = "Test") bool HasNekoCore() const { return bHasNekoCore; }
+	/** Grants the core, builds a longsword with a core block attached and equips it. */
+	UFUNCTION(BlueprintCallable, Category = "Test") void EquipCoreTestWeapon();
+	UFUNCTION(BlueprintCallable, Category = "Test") int32 GetFriendlyCatCount() const;
+	bool WeaponHasCore() const;
 	/** Training-dummy strike landed on the player (no damage): HIT text, red flash, small knockback. */
 	void OnStruck(const FVector& KnockDir);
 
@@ -175,6 +182,10 @@ private:
 	void StartScene1();
 	void EnterScene1();
 	void ResetToRehearsal();
+	bool bHasNekoCore = false;
+	float CoreCatCooldownEnd = -100.f;
+	void SpawnCoreCat(AActor* Target, float Dmg, int32 Stage);
+	void CollectNekoCorePickups();
 	void LoadProgress();
 	void SaveProgress();
 	void KeyR() { if (Flow == EFCFlow::Cut) ChooseCut(0); }

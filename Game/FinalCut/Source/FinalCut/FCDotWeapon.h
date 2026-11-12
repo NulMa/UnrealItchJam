@@ -45,7 +45,7 @@ public:
 	/** Same physics as BuildFromArt, no spawn. Returns false if the grid is empty. */
 	static bool ComputeProps(const TArray<FString>& Rows, FFCWeaponProps& Out);
 	static TArray<FString> PresetArt(int32 Index, FString& Name);
-	static const float CellMassTable[4];  // index 0..3 = empty,white,gray,black (kg)
+	static const float CellMassTable[5];  // 0..4 = empty,white,gray,black,core (kg)
 	TArray<FString> Art;
 
 	/** Handle at HandleWorld, weapon angle ThetaDeg (0 = horizontal forward, +90 = up). */

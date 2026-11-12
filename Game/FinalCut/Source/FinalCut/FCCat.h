@@ -24,6 +24,9 @@ public:
 	void Init(AFCNekormancerProp* InBoss, const FVector& InSpawn, const FVector& InBait, float InTelegraphTime);
 
 	UFUNCTION(BlueprintCallable, Category = "Test") bool IsReflected() const { return bReflected; }
+	/** Friendly cat (Neko core): dashes from SpawnPt through TargetPt, damaging enemies for Damage, ignoring the player. */
+	void InitFriendly(const FVector& InSpawn, const FVector& InTarget, float InDamage, int32 InStage);
+	bool IsFriendly() const { return bFriendly; }
 
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UFCSpriteComponent> Sprite;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<USphereComponent> HitSphere;
@@ -35,7 +38,9 @@ public:
 private:
 	enum class EState : uint8 { Telegraph, Dash, Reflected };
 	EState State = EState::Telegraph;
-	bool bReflected = false, bHitPlayer = false;
+	bool bReflected = false, bHitPlayer = false, bFriendly = false;
+	float FriendlyDmg = 0.f; int32 FriendlyStage = 1;
+	TSet<TWeakObjectPtr<AActor>> FriendlyHit;
 	float StateT = 0.f, Age = 0.f, TelegraphTime = 0.7f;
 	FVector SpawnPt = FVector::ZeroVector, BaitPt = FVector::ZeroVector, Dir = FVector(1, 0, 0), Vel = FVector::ZeroVector;
 	TWeakObjectPtr<AFCNekormancerProp> Boss;

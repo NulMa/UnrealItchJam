@@ -92,14 +92,14 @@ public:
 		}
 		P.Frame(-1, -1, Full + 2, Full + 2, 1.f, ColGrayLt);
 
-		static const FLinearColor Base[4] = { FLinearColor::Black, FLinearColor(0.88f, 0.85f, 0.78f), FLinearColor(0.55f, 0.53f, 0.50f), FLinearColor(0.12f, 0.11f, 0.10f) };
+		static const FLinearColor Base[6] = { FLinearColor::Black, FLinearColor(0.88f, 0.85f, 0.78f), FLinearColor(0.55f, 0.53f, 0.50f), FLinearColor(0.12f, 0.11f, 0.10f), FLinearColor::Black, FLinearColor(0.95f, 0.45f, 0.12f) };
 		for (int32 y = 0; y < N; ++y)
 			for (int32 x = 0; x < N; ++x)
 			{
 				const uint8 V = E->GetCell(x, y);
 				if (!V) continue;
 				FLinearColor Col = Base[V];
-				if (E->ShowHeat()) Col = FMath::Lerp(Col, HeatColor(E->GetHeatT(x, y)), V == 3 ? 0.9f : 0.85f);
+				if (E->ShowHeat() && V != 5) Col = FMath::Lerp(Col, HeatColor(E->GetHeatT(x, y)), V == 3 ? 0.9f : 0.85f);
 				P.Box(x * C + 1, y * C + 1, C - 2, C - 2, ColLine);  // ink border on every dot
 				const float In = 3.f;
 				P.Box(x * C + In, y * C + In, C - 2 * In, C - 2 * In, Col);
@@ -275,7 +275,7 @@ public:
 			for (const FFCPreviewCell& C : E->GetPreviewCells())
 			{
 				const float X = C.P.X * Cs - C.P.Y * Sn, Z = C.P.X * Sn + C.P.Y * Cs;
-				FLinearColor Col = bLive ? (C.V == 1 ? FLinearColor(0.88f, 0.85f, 0.78f) : (C.V == 2 ? FLinearColor(0.55f, 0.53f, 0.50f) : FLinearColor(0.12f, 0.11f, 0.10f))) : ColGrayLt;
+				FLinearColor Col = bLive ? (C.V == 1 ? FLinearColor(0.88f, 0.85f, 0.78f) : (C.V == 2 ? FLinearColor(0.55f, 0.53f, 0.50f) : (C.V == 5 ? FLinearColor(0.95f, 0.45f, 0.12f) : FLinearColor(0.12f, 0.11f, 0.10f)))) : ColGrayLt;
 				P.RotBox(HX + X * Scale, HY - Z * Scale, CellPxSz + 0.6f, CellPxSz + 0.6f, -Th, WithA(Col, Alpha));
 			}
 		};
@@ -402,12 +402,13 @@ void UFCWeaponEditorWidget::BuildLayout()
 	Left->AddChildToVerticalBox(BrushRow);
 
 #define FC_ADD_BTN(Box, Label, Func, Var) { UButton* B_ = MakeBtn(TEXT(Label)); B_->OnClicked.AddDynamic(this, &UFCWeaponEditorWidget::Func); if (UHorizontalBoxSlot* S_ = Box->AddChildToHorizontalBox(B_)) S_->SetPadding(FMargin(2)); Var; }
-	BrushBtns.SetNum(5);
+	BrushBtns.SetNum(6);
 	FC_ADD_BTN(BrushRow, "White", OnWhite, BrushBtns[1] = B_);
 	FC_ADD_BTN(BrushRow, "Gray", OnGray, BrushBtns[2] = B_);
 	FC_ADD_BTN(BrushRow, "Black", OnBlack, BrushBtns[3] = B_);
 	FC_ADD_BTN(BrushRow, "Eraser", OnEraser, BrushBtns[0] = B_);
 	FC_ADD_BTN(BrushRow, "Handle", OnHandle, BrushBtns[4] = B_);
+	FC_ADD_BTN(BrushRow, "NEKO CORE", OnCore, BrushBtns[5] = B_);
 
 	USizeBox* GridBox = WT->ConstructWidget<USizeBox>(USizeBox::StaticClass());
 	GridBox->SetWidthOverride(N * CellPx); GridBox->SetHeightOverride(N * CellPx + LegendPx);
@@ -498,7 +499,7 @@ void UFCWeaponEditorWidget::LoadRows(const TArray<FString>& Rows)
 		for (int32 c = 0; c < W && c < Rows[r].Len(); ++c)
 		{
 			uint8 V = 0;
-			switch (Rows[r][c]) { case 'w': V = 1; break; case 'g': V = 2; break; case 'b': V = 3; break; case 'H': V = 2; Handle = FIntPoint(R0 + r, C0 + c); break; default: break; }
+			switch (Rows[r][c]) { case 'w': V = 1; break; case 'g': V = 2; break; case 'b': V = 3; break; case 'k': V = 5; break; case 'H': V = 2; Handle = FIntPoint(R0 + r, C0 + c); break; default: break; }
 			Cells[(R0 + r) * N + C0 + c] = V;
 		}
 }
@@ -514,7 +515,7 @@ TArray<FString> UFCWeaponEditorWidget::GridToRows() const
 			const uint8 V = Cells[y * N + x];
 			TCHAR Ch = '.';
 			if (Handle.X == y && Handle.Y == x) Ch = 'H';
-			else if (V == 1) Ch = 'w'; else if (V == 2) Ch = 'g'; else if (V == 3) Ch = 'b';
+			else if (V == 1) Ch = 'w'; else if (V == 2) Ch = 'g'; else if (V == 3) Ch = 'b'; else if (V == 5) Ch = 'k';
 			S.AppendChar(Ch);
 		}
 		Rows.Add(S);
@@ -564,9 +565,27 @@ void UFCWeaponEditorWidget::SetCell(int32 X, int32 Y, int32 V)
 {
 	if (X < 0 || Y < 0 || X >= N || Y >= N) return;
 	const bool bIsHandle = Handle.X == Y && Handle.Y == X;
+	if (V == 5) { PlaceCore(X, Y); return; }
+	if (V <= 0 && Cells[Y * N + X] == 5) { RemoveCore(); return; }
 	if (V <= 0) { Cells[Y * N + X] = 0; if (bIsHandle) Handle = FIntPoint(-1, -1); }
 	else if (V >= 4) { Cells[Y * N + X] = 2; Handle = FIntPoint(Y, X); }  // previous handle cell stays as a gray dot
 	else if (!bIsHandle) Cells[Y * N + X] = (uint8)V;
+}
+
+void UFCWeaponEditorWidget::RemoveCore()
+{
+	for (uint8& V : Cells) if (V == 5) V = 0;
+}
+
+/** Fixed 2 rows x 5 columns block centred on (X,Y); moves the existing core. Refuses to cover the handle. */
+void UFCWeaponEditorWidget::PlaceCore(int32 X, int32 Y)
+{
+	const AFCPencilCharacter* PC = Pawn.Get();
+	if (PC && !PC->HasNekoCore()) return;
+	const int32 X0 = FMath::Clamp(X - 2, 0, N - 5), Y0 = FMath::Clamp(Y - 1, 0, N - 2);
+	if (Handle.X >= Y0 && Handle.X < Y0 + 2 && Handle.Y >= X0 && Handle.Y < X0 + 5) return;
+	RemoveCore();
+	for (int32 r = 0; r < 2; ++r) for (int32 c = 0; c < 5; ++c) Cells[(Y0 + r) * N + X0 + c] = 5;
 }
 
 void UFCWeaponEditorWidget::EditorSetCell(int32 X, int32 Y, int32 V)
@@ -662,7 +681,9 @@ void UFCWeaponEditorWidget::Recompute()
 	// Counts + connectivity (4-neighbourhood flood fill from the handle).
 	Dots = 0; Disconnected = 0;
 	Reach.Init(0, N * N);
-	for (uint8 V : Cells) if (V) ++Dots;
+	int32 CoreN = 0;
+	for (uint8 V : Cells) { if (V == 5) ++CoreN; else if (V) ++Dots; }
+	bHasCore = CoreN > 0; if (bHasCore) Dots += CoreCost;
 	if (Handle.X >= 0 && Cells[Handle.X * N + Handle.Y])
 	{
 		TArray<FIntPoint> Stack; Stack.Add(Handle); Reach[Handle.X * N + Handle.Y] = 1;
@@ -685,14 +706,14 @@ void UFCWeaponEditorWidget::Recompute()
 	const TArray<FString> Rows = GridToRows();
 	bHasStats = Handle.X >= 0 && Dots > 0 && AFCDotWeapon::ComputeProps(Rows, P);
 	TotalMass = 0.f;
-	for (uint8 V : Cells) TotalMass += AFCDotWeapon::CellMassTable[V];
+	for (uint8 V : Cells) TotalMass += AFCDotWeapon::CellMassTable[V == 5 ? 4 : V];
 	HeatT.Init(0.f, N * N);
 	PrevCells.Reset(); PrevReachCm = 0.f; bHasDelta = false;
 	FString RawShort;
 	if (bHasStats)
 	{
 		FVector2D Sum = FVector2D::ZeroVector;
-		for (int32 y = 0; y < N; ++y) for (int32 x = 0; x < N; ++x) { const float m = AFCDotWeapon::CellMassTable[Cells[y * N + x]]; Sum += FVector2D(x + 0.5f, y + 0.5f) * m; }
+		for (int32 y = 0; y < N; ++y) for (int32 x = 0; x < N; ++x) { const float m = AFCDotWeapon::CellMassTable[Cells[y * N + x] == 5 ? 4 : Cells[y * N + x]]; Sum += FVector2D(x + 0.5f, y + 0.5f) * m; }
 		COMCell = TotalMass > 0.f ? Sum / TotalMass : FVector2D::ZeroVector;
 
 		const AFCPencilCharacter* PC = Pawn.Get();
@@ -752,7 +773,13 @@ void UFCWeaponEditorWidget::Recompute()
 	FString Reason;
 	const bool bOk = Validate(Reason);
 	ConstraintStr = bOk ? TEXT("OK - ready to apply.") : TEXT("Cannot apply: ") + Reason;
+	if (bHasCore) { StatsStr += TEXT("\nCore: Nekormancer - cats join your hits"); ConstraintStr += TEXT("\nCore: Nekormancer - cats join your hits"); }
 	if (NoticeStr.Len()) ConstraintStr += TEXT("\n") + NoticeStr;
+	if (BrushBtns.IsValidIndex(5) && BrushBtns[5])
+	{
+		const AFCPencilCharacter* OwnPC = Pawn.Get();
+		BrushBtns[5]->SetVisibility((OwnPC && OwnPC->HasNekoCore()) ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+	}
 
 	if (StatsText) StatsText->SetText(FText::FromString(RawShort));
 	if (ConstraintText)

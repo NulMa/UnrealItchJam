@@ -280,7 +280,7 @@ void AFCNekormancerProp::BeginActive()
 	if (Pat == EPat::Reposition)
 	{
 		AFCPencilCharacter* P = Cast<AFCPencilCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
-		const float PX = P ? (P->GetActorLocation().X - GetActorLocation().X) * Side() : 0.f;  // boss-local (mirror-aware)
+		const float PX = P ? (P->GetActorLocation().X - GetActorLocation().X) : 0.f;  // hands are not mirrored
 		const int32 L = HX[0] <= HX[1] ? 0 : 1, R = 1 - L;
 		for (int32 i = 0; i < 2; ++i) { HStartX[i] = HX[i]; HStartZ[i] = HZ[i]; }
 		HTargX[L] = PX - FMath::FRandRange(350.f, 900.f);
@@ -447,7 +447,8 @@ void AFCNekormancerProp::Tick(float DeltaTime)
 	if (!FMath::IsFinite(Punch) || !FMath::IsFinite(PunchVel)) { Punch = PunchVel = 0.f; }
 	Punch = FMath::Clamp(Punch, -0.5f, 0.5f);
 	FlashV = FMath::Max(0.f, FlashV - DeltaTime * 5.f);
-	const float Side = bFlipped ? -1.f : 1.f;
+	const float Side = 1.f;  // hands/baits/lines never mirror; only the body does
+	const float BodySide = bFlipped ? -1.f : 1.f;
 	const FVector2D BodyMul(1.f - Punch, 1.f + Punch);
 	Body->SetScaleMul(BodyMul);
 	for (UFCSpriteComponent* C : { Body.Get(), HandA.Get(), HandB.Get(), BaitA.Get(), BaitB.Get() }) C->SetFlash(FlashV);
@@ -477,7 +478,7 @@ void AFCNekormancerProp::Tick(float DeltaTime)
 
 	// Silhouette hitboxes follow the (bobbing / punched) sprites.
 	const FVector2D One(1.0, 1.0);
-	PlaceBoxes(Body, BodyBoxes, RBody, BodyMul, Side);
+	PlaceBoxes(Body, BodyBoxes, RBody, BodyMul, BodySide);
 	PlaceBoxes(HandA, HandABoxes, RHandA, One, Side);
 	PlaceBoxes(HandB, HandBBoxes, RHandB, One, Side);
 	PlaceBoxes(BaitA, BaitABoxes, RBaitA, One, Side);
@@ -504,5 +505,5 @@ void AFCNekormancerProp::UpdateFacing()
 	if (bNewFlip == bFlipped && bFacingInit) return;
 	if (bFacingInit) PunchVel -= 2.5f;  // tiny squash punch on the flip
 	bFacingInit = true; bFlipped = bNewFlip;
-	for (UFCSpriteComponent* C : { Body.Get(), HandA.Get(), HandB.Get(), BaitA.Get(), BaitB.Get() }) C->SetFlip(bFlipped);
+	Body->SetFlip(bFlipped);
 }

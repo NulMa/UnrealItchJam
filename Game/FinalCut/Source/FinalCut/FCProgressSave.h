@@ -12,4 +12,5 @@ public:
 	static const TCHAR* SlotName() { return TEXT("FCProgress"); }
 	UPROPERTY() int32 BestTakeScene1 = 0;   // 0 = not cleared yet
 	UPROPERTY() bool bRehearsalDone = false;
+	UPROPERTY() bool bHasNekoCore = false;
 };

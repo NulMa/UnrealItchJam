@@ -8,6 +8,7 @@
 #include "Blueprint/UserWidget.h"
 #include "FCNekormancerProp.h"
 #include "FCCat.h"
+#include "FCNekoCorePickup.h"
 #include "FCParryDummy.h"
 #include "FCProgressSave.h"
 #include "EngineUtils.h"
@@ -265,8 +266,60 @@ void AFCPencilCharacter::SkipRehearsal()
 	UE_LOG(LogTemp, Log, TEXT("FC: rehearsal skipped"));
 }
 
-void AFCPencilCharacter::OnTargetHit(AActor* Target, bool bSlam)
+bool AFCPencilCharacter::WeaponHasCore() const
 {
+	if (!Weapon) return false;
+	for (const FString& R : Weapon->Art) if (R.Contains(TEXT("k"))) return true;
+	return false;
+}
+
+void AFCPencilCharacter::GrantNekoCore()
+{
+	const bool bNew = !bHasNekoCore;
+	bHasNekoCore = true;
+	if (bNew) { SaveProgress(); FFCSound::PlayOne2D(this, TEXT("hit_s_0"), 0.9f, 0.8f); }
+}
+
+void AFCPencilCharacter::EquipCoreTestWeapon()
+{
+	GrantNekoCore();
+	FString Name;
+	TArray<FString> Rows = AFCDotWeapon::PresetArt(1, Name);
+	Rows.Add(TEXT("kkkkk..........."));
+	Rows.Add(TEXT("kkkkk..........."));
+	ApplyWeaponArt(Rows, TEXT("Core Sword"));
+}
+
+int32 AFCPencilCharacter::GetFriendlyCatCount() const
+{
+	int32 N = 0;
+	for (TActorIterator<AFCCat> It(GetWorld()); It; ++It) if (It->IsFriendly()) ++N;
+	return N;
+}
+
+void AFCPencilCharacter::CollectNekoCorePickups()
+{
+	for (TActorIterator<AFCNekoCorePickup> It(GetWorld()); It; ++It) It->Collect();
+}
+
+void AFCPencilCharacter::SpawnCoreCat(AActor* Target, float Dmg, int32 Stage)
+{
+	if (!Target || !WeaponHasCore()) return;
+	const float Now = GetWorld()->GetTimeSeconds();
+	if (Now < CoreCatCooldownEnd) return;
+	CoreCatCooldownEnd = Now + 0.8f;
+	FVector TP = Target->GetActorLocation();
+	if (const AFCNekormancerProp* B = Cast<AFCNekormancerProp>(Target)) TP = B->GetBodyCenter();
+	const FVector PL = GetActorLocation();
+	const FVector Spawn(PL.X - (bFacingRight ? 1.f : -1.f) * 1800.f, PL.Y, PL.Z + 80.f);
+	FActorSpawnParameters SP; SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	if (AFCCat* C = GetWorld()->SpawnActor<AFCCat>(Spawn, FRotator::ZeroRotator, SP))
+		C->InitFriendly(Spawn, FVector(TP.X, PL.Y, TP.Z), Dmg * 0.35f, Stage);
+}
+
+void AFCPencilCharacter::OnTargetHit(AActor* Target, bool bSlam, float Dmg, int32 Stage)
+{
+	if (bHasNekoCore && Dmg > 0.f && (Stage >= 1 || bSlam)) SpawnCoreCat(Target, Dmg, FMath::Max(Stage, 1));
 	if (Flow != EFCFlow::Rehearsal) return;
 	const bool bDummyB = Cast<AFCParryDummy>(Target) != nullptr;
 	if (RStep == 1 && !bDummyB && Cast<AFCDummyTarget>(Target)) CompleteStep(1);
@@ -348,6 +401,13 @@ void AFCPencilCharacter::OnBossDefeated()
 	Flow = EFCFlow::Wrap; WrapT = 0.f;
 	if (BestTake <= 0 || TakeNumber < BestTake) BestTake = TakeNumber;
 	SaveProgress();
+	if (!bHasNekoCore && Boss.IsValid())
+	{
+		const FVector BC = Boss->GetBodyCenter();
+		FActorSpawnParameters SP; SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		const FVector Loc(BC.X, GetActorLocation().Y, GetActorLocation().Z);  // boss body base, on the player's floor line
+		GetWorld()->SpawnActor<AFCNekoCorePickup>(Loc, FRotator::ZeroRotator, SP);
+	}
 	UE_LOG(LogTemp, Log, TEXT("FC: Scene 1 cleared on take %d (best %d)"), TakeNumber, BestTake);
 }
 
@@ -355,14 +415,14 @@ void AFCPencilCharacter::LoadProgress()
 {
 	if (UGameplayStatics::DoesSaveGameExist(UFCProgressSave::SlotName(), 0))
 		if (UFCProgressSave* S = Cast<UFCProgressSave>(UGameplayStatics::LoadGameFromSlot(UFCProgressSave::SlotName(), 0)))
-		{ BestTake = S->BestTakeScene1; bRehearsalEverDone = S->bRehearsalDone; }
+		{ BestTake = S->BestTakeScene1; bRehearsalEverDone = S->bRehearsalDone; bHasNekoCore = S->bHasNekoCore; }
 }
 
 void AFCPencilCharacter::SaveProgress()
 {
 	if (UFCProgressSave* S = Cast<UFCProgressSave>(UGameplayStatics::CreateSaveGameObject(UFCProgressSave::StaticClass())))
 	{
-		S->BestTakeScene1 = BestTake; S->bRehearsalDone = bRehearsalEverDone;
+		S->BestTakeScene1 = BestTake; S->bRehearsalDone = bRehearsalEverDone; S->bHasNekoCore = bHasNekoCore;
 		UGameplayStatics::SaveGameToSlot(S, UFCProgressSave::SlotName(), 0);
 	}
 }
@@ -408,7 +468,7 @@ void AFCPencilCharacter::TickFlow(float RealDt)
 	if (Flow == EFCFlow::Wrap)
 	{
 		WrapT += RealDt;
-		if (WrapT >= 2.5f) { Flow = EFCFlow::SceneSelect; UE_LOG(LogTemp, Log, TEXT("FC: scene select")); }
+		if (WrapT >= 2.5f) { CollectNekoCorePickups(); Flow = EFCFlow::SceneSelect; UE_LOG(LogTemp, Log, TEXT("FC: scene select")); }
 	}
 }
 

@@ -88,7 +88,7 @@ public:
 	/** Load the player's current weapon into the grid. */
 	void OpenFor(AFCPencilCharacter* P);
 
-	// --- Test hooks. V: 0 erase, 1 white, 2 gray, 3 black, 4 handle. X = column, Y = row. ---
+	// --- Test hooks. V: 0 erase, 1 white, 2 gray, 3 black, 4 handle, 5 core (2x5 block, X,Y = centre). X = column, Y = row. ---
 	UFUNCTION(BlueprintCallable, Category = "Test") void EditorSetCell(int32 X, int32 Y, int32 V);
 	UFUNCTION(BlueprintCallable, Category = "Test") bool EditorApply();
 	UFUNCTION(BlueprintCallable, Category = "Test") FString EditorGetStatsText() const { return StatsStr + TEXT("\n") + ConstraintStr; }
@@ -122,6 +122,7 @@ public:
 	UFUNCTION() void OnBlack() { Brush = 3; Recompute(); }
 	UFUNCTION() void OnEraser() { Brush = 0; Recompute(); }
 	UFUNCTION() void OnHandle() { Brush = 4; Recompute(); }
+	UFUNCTION() void OnCore() { Brush = 5; Recompute(); }
 	UFUNCTION() void OnUndo() { Undo(); }
 	UFUNCTION() void OnClear();
 	UFUNCTION() void OnHeat() { bHeat = !bHeat; Recompute(); }
@@ -143,6 +144,8 @@ private:
 	UTextBlock* MakeText(const FString& S, int32 Size, const FLinearColor& C, bool bTitle = false);
 	void StyleBtn(UButton* B, bool bSelected) const;
 	void SetCell(int32 X, int32 Y, int32 V);
+	void PlaceCore(int32 X, int32 Y);
+	void RemoveCore();
 	void PushUndo();
 	void Undo();
 	void SelectSlot(int32 I);
@@ -154,6 +157,8 @@ private:
 	void EnsureRefs(const UFCSwingComponent* Sw);
 	bool CalcMetrics(const TArray<FString>& Rows, const UFCSwingComponent* Sw, float Out[4]) const;
 
+	bool bHasCore = false;
+	static constexpr int32 CoreCost = 7;
 	bool bBuilt = false, bHeat = true, bHasStats = false, bStroke = false, bHasDelta = false, bRefsReady = false;
 	TWeakObjectPtr<AFCPencilCharacter> Pawn;
 	TArray<uint8> Cells;
