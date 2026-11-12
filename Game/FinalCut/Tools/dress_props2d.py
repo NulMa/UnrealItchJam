@@ -57,7 +57,7 @@ def card(mat, x, y, z, w, h, roll=0.0, pitch=90.0, yaw=0.0, folder='Dressing/Car
     a.set_folder_path(folder); return a
 
 # playbills pasted on the back wall / flats, a director note pinned on a flat, tickets on the floor line
-for x in ((-1900, 300, 2600, 4100) if THEME == 'neko' else (3900,)):
+for x in ((-1900, 300, 2600, 4100) if THEME == 'neko' else (3900,) if THEME == 'backstage' else ()):
     card(M_PB, x + random.uniform(-80, 80), -1240, 260 + random.uniform(-20, 30), 160, 240, roll=random.uniform(-6, 6))
 card(M_DN, -1500, -600, 210, 150, 120, roll=-4)
 card(M_DN, 3300, -600, 240, 150, 120, roll=5)
@@ -65,10 +65,22 @@ for x in range(-2100, 4400, 900):
     tk = card(M_TK, x + random.uniform(-200, 200), 120 + random.uniform(-60, 60), 3, 60, 28, roll=random.uniform(-25, 25))
     tk.set_actor_rotation(unreal.Rotator(roll=0, pitch=0, yaw=random.uniform(0, 360)), False)   # lying flat on the floor
 
-if THEME != 'neko':
+if THEME == 'backstage':
     card(M_CB, -1250, -560, 230, 300, 200, roll=2)            # call sheet: Sc.1 magic show, Sc.2 talchum
     for x in (700, 2500):
         card(M_MR, x, -600, 200, 420, 210, roll=random.uniform(-2, 2))   # talchum masks waiting for stage 2
+
+if THEME == 'madang':
+    M_JS = mi('MI_Card_Jangseung', 'T_Jangseung', 0.8); M_TH = mi('MI_Card_Thatch', 'T_ThatchHouse', 0.75)
+    M_BN = mi('MI_Card_Bunting', 'T_Bunting', 0.85); M_CL = mi('MI_Card_Lantern', 'T_Cheongsachorong', 0.9)
+    for x in (-1700, 3300):
+        card(M_JS, x, -520, 210, 210, 420)                       # village guardians flank the madang
+    for x, y, w in ((-2200, -1700, 1500), (-500, -1900, 1700), (2600, -1750, 1600), (4300, -1900, 1500)):
+        card(M_TH, x, y, w * 0.25 - 40, w, w * 0.5)              # thatched houses behind the courtyard wall
+    for x in range(-2400, 4800, 1600):
+        card(M_BN, x, -1000, 760, 1600, 400)                      # obangsaek bunting across the yard
+    for x in (-1100, 500, 2100, 3700):
+        card(M_CL, x, -950, 560 + random.uniform(-40, 40), 110, 220)
 
 # audience: a black row of heads right in front of the stage (nearest layer), bottom of frame
 for x in (range(-3400, 5600, 2000) if THEME == 'neko' else ()):

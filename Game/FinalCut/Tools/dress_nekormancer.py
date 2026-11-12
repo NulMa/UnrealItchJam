@@ -51,13 +51,32 @@ if THEME == 'neko':
     put('SM_haunted_victorian_house', -1600, -5600, 0, 1.2, DARK, 'L3')
     put('SM_haunted_victorian_house', 3900, -6000, 0, 1.4, DARK, 'L3')
     put('SM_opera_proscenium_arch', 1000, -3200, 0, 2.8, SET, 'L3')
+elif THEME == 'madang':
+    # MADANG (Lvl_Madang, stage 2): a village courtyard set built on the film stage - straw, sacks, lanterns,
+    # villagers' seats; thatched houses / jangseung / bunting are 2D cards (dress_props2d.py THEME='madang').
+    for i, x in enumerate(range(X0 - 400, X1 + 400, 900)):
+        pick = ['SM_sandbag_wall_section', 'SM_freight_crate_and_sack', 'SM_spirit_lantern', 'SM_sandbag_wall_section', 'SM_folding_camp_chair'][i % 5]
+        s0 = {'SM_sandbag_wall_section': 1.7, 'SM_freight_crate_and_sack': 1.8, 'SM_spirit_lantern': 2.4, 'SM_folding_camp_chair': 2.2}[pick]
+        z0 = {'SM_sandbag_wall_section': -215, 'SM_freight_crate_and_sack': -200, 'SM_spirit_lantern': -260, 'SM_folding_camp_chair': -260}[pick]
+        put(pick, x + random.uniform(-150, 150), random.uniform(1500, 1700), random.uniform(-25, 25), s0, FG, 'L0', z=z0)
+    for x in range(X0, X1, 300):
+        if 300 < x < 1700: continue   # keep the boss silhouette clean
+        pick = random.choice(['SM_freight_crate_and_sack'] * 2 + ['SM_sandbag_wall_section', 'SM_spirit_lantern', 'SM_folding_camp_chair'])
+        put(pick, x + random.uniform(-80, 80), random.uniform(-380, -620), random.uniform(-20, 20), {'SM_spirit_lantern': 1.6, 'SM_folding_camp_chair': 1.3}.get(pick, 1.1), SET, 'L1')
+    for x in range(X0, X1, 640):
+        put('SM_sandbag_wall_section', x, -1250, 0, 1.5, DARK, 'L2')      # low courtyard wall (dol-dam stand-in)
+    for x in [-1900, -700, 2500, 3600]:
+        put('SM_spirit_lantern', x, -900, 0, 1.4, INK, 'L2', z=640 + random.uniform(-60, 100))
+    put('SM_scaffold_camera_platform', -1500, -1800, 10, 1.3, DARK, 'L2')   # it is still a film shoot
+    put('SM_floodlight_mast', 3700, -1800, -10, 1.3, DARK, 'L2')
+    put('SM_opera_proscenium_arch', 1000, -3200, 0, 2.8, SET, 'L3')
 else:
     # BACKSTAGE (Lvl_Rehearsal): the reverse side of the show - rigging, flats seen from behind, crates, costume racks.
     # Bridges stage 1 (magic show trunks/cat props) and stage 2 (talchum masks, paper lanterns).
     for i, x in enumerate(range(X0 - 400, X1 + 400, 900)):
         pick = ['SM_scaffolding_section', 'SM_sandbag_wall_section', 'SM_signal_cable_drum', 'SM_rustic_wooden_ladder', 'SM_floodlight_mast'][i % 5]
         s0 = {'SM_scaffolding_section': 1.4, 'SM_sandbag_wall_section': 1.6, 'SM_signal_cable_drum': 2.2, 'SM_rustic_wooden_ladder': 1.8, 'SM_floodlight_mast': 1.3}[pick]
-        z0 = {'SM_scaffolding_section': -420, 'SM_sandbag_wall_section': -120, 'SM_signal_cable_drum': -160, 'SM_rustic_wooden_ladder': -380, 'SM_floodlight_mast': -520}[pick]
+        z0 = {'SM_scaffolding_section': -420, 'SM_sandbag_wall_section': -215, 'SM_signal_cable_drum': -160, 'SM_rustic_wooden_ladder': -380, 'SM_floodlight_mast': -520}[pick]
         put(pick, x + random.uniform(-150, 150), random.uniform(1500, 1700), random.uniform(-25, 25), s0, FG, 'L0', z=z0)
     for x in range(X0, X1, 260):
         pick = random.choice(['SM_freight_crate_and_sack'] * 3 + ['SM_folding_camp_chair', 'SM_vintage_microphone_stand', 'SM_signal_cable_drum', 'SM_spirit_lantern', 'SM_coffin_prop', 'SM_arched_black_cat'])
