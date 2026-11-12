@@ -27,6 +27,7 @@ public:
 	static void NotifyTake(int32 Take);
 	static void NotifyCut();
 	static void NotifyWrap();
+	static void NotifyClearOverlays();
 	static void NotifyBanner(const FString& Text);
 	static void NotifyParry(const FVector& WorldPos);
 	/** Pooled world-to-screen number: Stage 0 small / 1 medium / 2 large. */

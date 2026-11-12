@@ -55,6 +55,9 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Test") void ForcePattern(const FString& Name);
 
 	void ResetBoss();
+	/** Dormant (rehearsal): no patterns, takes no hits, dimmed standby look. */
+	void SetDormant(bool bOn);
+	bool IsDormant() const { return bDormant; }
 	bool IsDead() const { return Step == EStep::Dead; }
 	FVector GetBodyCenter() const;
 	/** XZ test of a circle against the body silhouette boxes. */
@@ -79,6 +82,7 @@ private:
 	float HandZForBotZ(int32 I, float BotZ) const;
 	FVector BaitWorld(int32 I) const;
 
+	bool bDormant = true;
 	float Punch = 0.f, PunchVel = 0.f, FlashV = 0.f, Time = 0.f, HandHeight = 700.f;
 	float BossHP = 300.f;
 	bool bPhase2 = false;

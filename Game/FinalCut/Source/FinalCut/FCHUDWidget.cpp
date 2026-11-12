@@ -25,6 +25,119 @@ using FCUI::FPainter;
 using FCUI::EaseOut;
 using FCUI::EaseIn;
 
+// ------------------------------------------------------------------ rehearsal / cut / scene-select cards
+namespace
+{
+void DrawCheck(FPainter& P, float x, float y, float s, const FLinearColor& C)
+{
+	TArray<FVector2f> Pts; Pts.Add(FVector2f(x, y + s * 0.55f)); Pts.Add(FVector2f(x + s * 0.38f, y + s * 0.95f)); Pts.Add(FVector2f(x + s, y));
+	P.Polyline(Pts, C, 3.f);
+}
+
+void PaperCard(FPainter& P, float x, float y, float w, float h, float A)
+{
+	P.Box(x + 5, y + 6, w, h, WithA(ColLine, 0.25f * A));
+	P.Box(x, y, w, h, WithA(ColBg, 0.95f * A));
+	P.Frame(x, y, w, h, 3.f, WithA(ColLine, A));
+	P.Frame(x + 6, y + 6, w - 12, h - 12, 1.f, WithA(ColGrayLt, A));
+}
+
+void KeyLine(FPainter& P, float CX, float Y, const FString& Key, const FString& Label, int32 Size)
+{
+	const FSlateFontInfo F = Font(EFont::Body, Size, 0);
+	const FVector2f KS = FPainter::Measure(Key, F), LS = FPainter::Measure(Label, F);
+	const float Gap = 14.f, X0 = CX - (KS.X + Gap + LS.X) * 0.5f;
+	P.Text(Key, F, FVector2f(X0, Y), ColAccent, FVector2f(0.f, 0.f));
+	P.Text(Label, F, FVector2f(X0 + KS.X + Gap, Y), ColLine, FVector2f(0.f, 0.f));
+}
+
+void PaintFlowCards(FPainter& P, const FVector2f& Sz, AFCPencilCharacter* Pl, double Now)
+{
+	const FString Dot = FString::Chr(0x00B7), Dash = FString::Chr(0x2014);
+	const EFCFlow Flow = Pl->GetFlow();
+
+	if (Flow == EFCFlow::Rehearsal)
+	{
+		const int32 Step = FMath::Clamp(Pl->GetRehearsalStep(), 0, 5);
+		const FString Prompts[6] = {
+			FString(TEXT("A/D move ")) + Dot + TEXT(" Space jump"),
+			FString(TEXT("LMB swing ")) + Dash + TEXT(" hit a dummy"),
+			TEXT("Hold LMB to charge, release to slam"),
+			FString(TEXT("RMB parry ")) + Dash + TEXT(" parry dummy B when the ring closes"),
+			FString(TEXT("TAB ")) + Dash + TEXT(" Editing Room: change your weapon, Apply"),
+			FString(TEXT("Walk right ")) + Dash + TEXT(" Scene 1 begins") };
+		static const TCHAR* Labels[6] = { TEXT("Move / jump"), TEXT("Swing"), TEXT("Charged slam"), TEXT("Parry"), TEXT("Editing Room"), TEXT("Enter Scene 1") };
+		const float W = FMath::Min(Sz.X * 0.6f, 720.f), H = 188.f, X = (Sz.X - W) * 0.5f, Y = 18.f;
+		PaperCard(P, X, Y, W, H, 1.f);
+		P.Text(FString::Printf(TEXT("SCENE 0 %s REHEARSAL   STEP %d/6"), *Dot, Step + 1), Font(EFont::Pixel, 14, 0), FVector2f(X + 20.f, Y + 14.f), ColGrayLt, FVector2f(0.f, 0.f));
+		const FSlateFontInfo PF = Font(EFont::Body, 28, 0);
+		const float PW = FPainter::Measure(Prompts[Step], PF).X;
+		P.Text(Prompts[Step], PF, FVector2f(X + W * 0.5f, Y + 36.f), ColLine, FVector2f(0.5f, 0.f), 0.f, FMath::Min(1.f, (W - 40.f) / FMath::Max(1.f, PW)));
+		P.Line(FVector2f(X + 20.f, Y + 82.f), FVector2f(X + W - 20.f, Y + 82.f), ColGrayLt, 1.f);
+		for (int32 i = 0; i < 6; ++i)
+		{
+			const int32 Col = i / 3, Row = i % 3;
+			const float cx = X + 28.f + Col * (W * 0.5f), cy = Y + 92.f + Row * 26.f;
+			const bool bDone = Pl->IsRehearsalStepDone(i) || i < Step;
+			P.Frame(cx, cy + 2.f, 18.f, 18.f, 2.f, i == Step ? ColAccent : ColLine);
+			if (bDone) DrawCheck(P, cx + 3.f, cy + 5.f, 14.f, ColLine);
+			P.Text(Labels[i], Font(EFont::Body, 20, 0), FVector2f(cx + 28.f, cy), bDone ? ColGrayLt : ColLine, FVector2f(0.f, 0.f));
+		}
+		const FString Foot = Step == 4 ? FString(TEXT("Enter: skip this step    Backspace: skip tutorial")) : FString(TEXT("Backspace: skip tutorial"));
+		P.Text(Foot, Font(EFont::Pixel, 12, 0), FVector2f(X + W - 20.f, Y + H - 24.f), ColGrayLt, FVector2f(1.f, 0.f));
+	}
+
+	if (Flow == EFCFlow::Cut && Pl->IsCutChoiceReady())
+	{
+		const float W = 560.f, H = 230.f, X = (Sz.X - W) * 0.5f, Y = (Sz.Y - H) * 0.5f;
+		P.Box(0, 0, Sz.X, Sz.Y, WithA(ColLine, 0.35f));
+		PaperCard(P, X, Y, W, H, 1.f);
+		P.Text(FString::Printf(TEXT("CUT! %s TAKE %d"), *Dash, Pl->GetTakeNumber()), Font(EFont::Title, 54, 0), FVector2f(Sz.X * 0.5f, Y + 22.f), ColAccent, FVector2f(0.5f, 0.f));
+		P.Line(FVector2f(X + 30.f, Y + 96.f), FVector2f(X + W - 30.f, Y + 96.f), ColGrayLt, 1.f);
+		KeyLine(P, Sz.X * 0.5f, Y + 112.f, TEXT("[R]"), FString::Printf(TEXT("Take %d (retry)"), Pl->GetTakeNumber() + 1), 32);
+		KeyLine(P, Sz.X * 0.5f, Y + 160.f, TEXT("[E]"), TEXT("Editing Room, then retry"), 32);
+	}
+
+	if (Flow == EFCFlow::SceneSelect)
+	{
+		const float W = FMath::Min(Sz.X * 0.72f, 860.f), RowH = 74.f, Top = 84.f, H = Top + 4 * RowH + 62.f;
+		const float X = (Sz.X - W) * 0.5f, Y = (Sz.Y - H) * 0.5f;
+		P.Box(0, 0, Sz.X, Sz.Y, WithA(ColBg, 0.82f));
+		P.Box(X, Y, W, H, ColLine);                                   // film strip body
+		for (int32 s = 0; s < (int32)(H / 26.f); ++s)                 // sprocket holes, both edges
+		{
+			P.Box(X + 8.f, Y + 10.f + s * 26.f, 14.f, 14.f, ColBg);
+			P.Box(X + W - 22.f, Y + 10.f + s * 26.f, 14.f, 14.f, ColBg);
+		}
+		P.Text(TEXT("SCENE SELECT"), Font(EFont::Title, 48, 0), FVector2f(Sz.X * 0.5f, Y + 12.f), ColBg, FVector2f(0.5f, 0.f));
+		const int32 Best = Pl->GetBestTake();
+		struct FRow { FString Label, Suffix; bool bCheck, bLocked; const TCHAR* Key; };
+		const FRow Rows[4] = {
+			{ FString(TEXT("Scene 0 ")) + Dot + TEXT(" Rehearsal"), FString(), true, false, TEXT("[0]") },
+			{ FString(TEXT("Scene 1 ")) + Dot + TEXT(" Nekormancer"), Best > 0 ? FString::Printf(TEXT("(best take: %d)"), Best) : FString(), Best > 0, false, TEXT("[1]") },
+			{ FString(TEXT("Scene 2 ")) + Dot + TEXT(" ??? (in production)"), FString(), false, true, TEXT("") },
+			{ FString(TEXT("Director's Cut ")) + Dot + TEXT(" locked"), FString(), false, true, TEXT("") } };
+		for (int32 i = 0; i < 4; ++i)
+		{
+			const float fx = X + 40.f, fy = Y + Top + i * RowH + 5.f, fw = W - 80.f, fh = RowH - 10.f;
+			const FRow& R = Rows[i];
+			P.Box(fx, fy, fw, fh, R.bLocked ? WithA(ColGrayDk, 0.75f) : ColBg);
+			const FLinearColor TC = R.bLocked ? ColGrayLt : ColLine;
+			const FSlateFontInfo F = Font(EFont::Body, 30, 0);
+			float tx = fx + 20.f;
+			if (!R.bLocked) P.Text(R.Key, F, FVector2f(tx, fy + 12.f), ColAccent, FVector2f(0.f, 0.f));
+			tx += 58.f;
+
+			P.Text(R.Label, F, FVector2f(tx, fy + 12.f), TC, FVector2f(0.f, 0.f));
+			tx += FPainter::Measure(R.Label, F).X + 12.f;
+			if (R.bCheck) { DrawCheck(P, tx, fy + 16.f, 24.f, ColLine); tx += 36.f; }
+			if (!R.Suffix.IsEmpty()) P.Text(R.Suffix, F, FVector2f(tx, fy + 12.f), ColGrayLt, FVector2f(0.f, 0.f));
+		}
+		P.Text(TEXT("PRESS 0 OR 1"), Font(EFont::Pixel, 16, 0), FVector2f(Sz.X * 0.5f, Y + H - 38.f), ColBg, FVector2f(0.5f, 0.f));
+	}
+}
+}
+
 // ------------------------------------------------------------------ lifecycle / statics
 bool UFCHUDWidget::Initialize()
 {
@@ -50,6 +163,7 @@ void UFCHUDWidget::NotifyTake(int32 Take)
 }
 void UFCHUDWidget::NotifyCut() { if (UFCHUDWidget* H = Get()) H->CutStart = FPlatformTime::Seconds(); }
 void UFCHUDWidget::NotifyWrap() { if (UFCHUDWidget* H = Get()) H->WrapStart = FPlatformTime::Seconds(); }
+void UFCHUDWidget::NotifyClearOverlays() { if (UFCHUDWidget* H = Get()) H->CutStart = H->WrapStart = H->TakeStart = -1000.0; }
 void UFCHUDWidget::NotifyBanner(const FString& Text) { if (UFCHUDWidget* H = Get()) { H->BannerText = Text; H->BannerStart = FPlatformTime::Seconds(); } }
 
 void UFCHUDWidget::AddPop(const FPop& P)
@@ -173,7 +287,7 @@ void UFCHUDWidget::PaintAll(const FGeometry& G, FSlateWindowElementList& Out, in
 			bBossShow = FMath::Sqrt(D.X * D.X + D.Z * D.Z) <= 3500.f;
 		}
 		const bool bDead = Boss && Boss->IsDead();
-		const float TargetA = (Boss && bBossShow && !bDead) ? 1.f : 0.f;
+		const float TargetA = (Boss && bBossShow && !bDead && !Boss->IsDormant()) ? 1.f : 0.f;
 		BossAlpha = TargetA > BossAlpha ? FMath::Min(TargetA, BossAlpha + Dt * 4.f) : FMath::Max(TargetA, BossAlpha - Dt * (bDead ? 0.8f : 3.f));
 		if (Boss)
 		{
@@ -218,7 +332,7 @@ void UFCHUDWidget::PaintAll(const FGeometry& G, FSlateWindowElementList& Out, in
 
 		// ---- Scene / take slate mini + REC, top-right ----
 		{
-			const FString S = FString::Printf(TEXT("SCENE 1 - TAKE %d"), Pl->GetTakeNumber());
+			const FString S = Pl->GetFlow() == EFCFlow::Rehearsal ? FString(TEXT("SCENE 0 - REHEARSAL")) : FString::Printf(TEXT("SCENE 1 - TAKE %d"), Pl->GetTakeNumber());
 			const FSlateFontInfo F = Font(EFont::Pixel, 18, 1);
 			const FVector2f TS = FPainter::Measure(S, F);
 			const float BW = TS.X + 28.f, BH = 66.f, BX = Sz.X - BW - 24.f, BY = 20.f;
@@ -282,7 +396,7 @@ void UFCHUDWidget::PaintAll(const FGeometry& G, FSlateWindowElementList& Out, in
 			P.Line(FVector2f(BX + 12, BY + 150), FVector2f(BX + BW - 12, BY + 150), ColGrayLt, 2.f);
 			P.Text(TEXT("SCENE 1"), Font(EFont::Title, 52, 1), FVector2f(BX + 22, BY + 8), ColLine, FVector2f(0.f, 0.f));
 			P.Text(FString::Printf(TEXT("TAKE %d"), TakeShown), Font(EFont::Title, 52, 1), FVector2f(BX + 22, BY + 84), ColLine, FVector2f(0.f, 0.f));
-			P.Text(TEXT("DIR. PENCILIUS"), Font(EFont::Body, 30, 1), FVector2f(BX + 22, BY + 168), ColGrayLt, FVector2f(0.f, 0.f));
+			P.Text(TEXT("NEKORMANCER"), Font(EFont::Body, 30, 1), FVector2f(BX + 22, BY + 168), ColGrayLt, FVector2f(0.f, 0.f));
 			// hinged clapper arm
 			const FSlateRenderTransform RT = FSlateRenderTransform(FQuat2D(FMath::DegreesToRadians(-Open)));
 			const FGeometry Arm = G.MakeChild(FVector2f(BW, ArmH), FSlateLayoutTransform(FVector2f(BX, BY - ArmH - 3.f)), RT, FVector2f(0.f, 1.f));
@@ -306,7 +420,8 @@ void UFCHUDWidget::PaintAll(const FGeometry& G, FSlateWindowElementList& Out, in
 	// ---- THAT'S A WRAP ----
 	{
 		const float Age = (float)(Now - WrapStart);
-		if (Age >= 0.f && Age < 9.f)
+		const bool bSel = Pl && Pl->GetFlow() == EFCFlow::SceneSelect;
+		if (Age >= 0.f && Age < 9.f && !bSel)
 		{
 			const float A = FMath::Min(1.f, Age / 0.3f) * (1.f - EaseIn((Age - 8.f) / 1.f));
 			const float Sc = Age < 0.2f ? FMath::Lerp(1.5f, 1.f, EaseOut(Age / 0.2f)) : 1.f;
@@ -315,4 +430,6 @@ void UFCHUDWidget::PaintAll(const FGeometry& G, FSlateWindowElementList& Out, in
 			P.Text(FString(TEXT("Scene 1 ")) + FString::Chr(0x2014) + TEXT(" final cut"), Font(EFont::Body, 36, 2), FVector2f(Sz.X * 0.5f, Sz.Y * 0.28f + 100.f), WithA(ColGrayLt, A), FVector2f(0.5f, 0.5f));
 		}
 	}
+
+	if (Pl) PaintFlowCards(P, Sz, Pl, Now);
 }

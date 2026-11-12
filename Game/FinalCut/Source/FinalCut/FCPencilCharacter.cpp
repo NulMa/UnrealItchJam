@@ -8,6 +8,8 @@
 #include "Blueprint/UserWidget.h"
 #include "FCNekormancerProp.h"
 #include "FCCat.h"
+#include "FCParryDummy.h"
+#include "FCProgressSave.h"
 #include "EngineUtils.h"
 #include "Kismet/GameplayStatics.h"
 #include "Camera/CameraComponent.h"
@@ -79,6 +81,7 @@ void AFCPencilCharacter::BeginPlay()
 	Weapon = GetWorld()->SpawnActor<AFCDotWeapon>(GetActorLocation(), FRotator::ZeroRotator);
 	Swing->SetWeapon(Weapon);
 	SelectPreset(0);
+	LoadProgress();
 }
 
 void AFCPencilCharacter::SelectPreset(int32 Index)
@@ -111,6 +114,11 @@ void AFCPencilCharacter::SetupPlayerInputComponent(UInputComponent* In)
 	In->BindKey(EKeys::Two, IE_Pressed, this, &AFCPencilCharacter::P2);
 	In->BindKey(EKeys::Three, IE_Pressed, this, &AFCPencilCharacter::P3);
 	In->BindKey(EKeys::Four, IE_Pressed, this, &AFCPencilCharacter::P4);
+	In->BindKey(EKeys::R, IE_Pressed, this, &AFCPencilCharacter::KeyR);
+	In->BindKey(EKeys::E, IE_Pressed, this, &AFCPencilCharacter::KeyE);
+	In->BindKey(EKeys::Zero, IE_Pressed, this, &AFCPencilCharacter::Key0);
+	In->BindKey(EKeys::Enter, IE_Pressed, this, &AFCPencilCharacter::KeyEnter);
+	In->BindKey(EKeys::BackSpace, IE_Pressed, this, &AFCPencilCharacter::KeyBackspace);
 	In->BindKey(EKeys::Tab, IE_Pressed, this, &AFCPencilCharacter::ToggleWeaponEditor).bExecuteWhenPaused = true;
 }
 
@@ -119,6 +127,7 @@ void AFCPencilCharacter::ToggleDebugText() { GFCDebugText = !GFCDebugText; }
 
 void AFCPencilCharacter::Dash()
 {
+	if (IsInputBlocked()) return;
 	const float Now = GetWorld()->GetRealTimeSeconds();
 	if (Now - LastDashTime < DashCooldown || DashLeft > 0.f) return;
 	LastDashTime = Now;
@@ -141,9 +150,9 @@ void AFCPencilCharacter::Landed(const FHitResult& Hit)
 	FallSpeedMin = 0.f;
 }
 
-void AFCPencilCharacter::SwingL() { Swing->LeftPressed(); }
+void AFCPencilCharacter::SwingL() { if (!IsInputBlocked()) Swing->LeftPressed(); }
 void AFCPencilCharacter::SwingLUp() { Swing->LeftReleased(); }
-void AFCPencilCharacter::SwingR() { Swing->RightPressed(); }
+void AFCPencilCharacter::SwingR() { if (!IsInputBlocked()) Swing->RightPressed(); }
 void AFCPencilCharacter::SwingRUp() {}
 void AFCPencilCharacter::TestParryPress() { Swing->RightPressed(); }
 void AFCPencilCharacter::TestSwingPress() { Swing->LeftPressed(); }
@@ -176,6 +185,7 @@ void AFCPencilCharacter::StartCut()
 {
 	if (bDying) return;
 	bDying = true;
+	Flow = EFCFlow::Cut; bCutChoiceReady = false; bRetryAfterEditor = false;
 	UE_LOG(LogTemp, Log, TEXT("FC: CUT! (take %d)"), TakeNumber);
 	UFCHUDWidget::NotifyCut();
 	FFCSound::PlayOne2D(this, TEXT("cut_glitch"), 1.f, 1.f);
@@ -187,16 +197,108 @@ void AFCPencilCharacter::StartCut()
 		if (!Self.IsValid()) return false;
 		Left -= FMath::Min(RealDt, 0.05f);
 		if (Left > 0.f) { UGameplayStatics::SetGlobalTimeDilation(Self.Get(), 0.05f); return true; }  // freeze frame
-		Self->RestartTake();
+		Self->CutHandle.Reset();
+		Self->bCutChoiceReady = true;  // stay frozen (dilation 0.05) until the player picks R / E
 		return false;
 	}), 0.f);
 }
 
 void AFCPencilCharacter::RestartTake()
 {
+	++TakeNumber;
+	EnterScene1();
+}
+
+// (Re)enter the Scene 1 arena: full reset, player placed just inside the arena, boss awake, lock on, slate.
+void AFCPencilCharacter::EnterScene1()
+{
 	CutHandle.Reset();
 	UGameplayStatics::SetGlobalTimeDilation(this, 1.f);
-	++TakeNumber;
+	Flow = EFCFlow::Scene1; bArenaLocked = true; bCutChoiceReady = false; bRetryAfterEditor = false; WrapT = 0.f; bFlowXValid = false;
+	PlayerHP = MaxPlayerHP; InvulLeft = 0.f; HurtLeft = 0.f; bDying = false;
+	DashLeft = 0.f; bInvulnerable = false;
+	UCharacterMovementComponent* M = GetCharacterMovement();
+	M->MaxWalkSpeed = WalkSpeed; M->GravityScale = BaseGravityScale;
+	M->StopMovementImmediately();
+	SetActorLocation(FVector(ArenaSpawnX, StartLoc.Y, StartLoc.Z), false, nullptr, ETeleportType::TeleportPhysics);
+	Sprite->SetTint(FLinearColor::White); Sprite->SetVisibility(true);
+	if (Swing) Swing->ResetToRest();
+	bCamInit = false;
+	for (TActorIterator<AFCCat> It(GetWorld()); It; ++It) It->Destroy();
+	FindBoss();
+	if (Boss.IsValid()) { Boss->ResetBoss(); Boss->SetDormant(false); }
+	UFCHUDWidget::NotifyTake(TakeNumber);
+	UE_LOG(LogTemp, Log, TEXT("FC: Scene 1 - Take %d"), TakeNumber);
+}
+
+// ------------------------------------------------------------------ take / scene flow
+void AFCPencilCharacter::FindBoss()
+{
+	if (!Boss.IsValid()) for (TActorIterator<AFCNekormancerProp> It(GetWorld()); It; ++It) { Boss = *It; break; }
+}
+
+FString AFCPencilCharacter::GetFlowState() const
+{
+	switch (Flow)
+	{
+	case EFCFlow::Rehearsal: return FString::Printf(TEXT("Rehearsal_%c"), (TCHAR)(TEXT('a') + FMath::Clamp(RStep, 0, 5)));
+	case EFCFlow::Scene1: return TEXT("Scene1");
+	case EFCFlow::Cut: return TEXT("Cut");
+	case EFCFlow::Wrap: return TEXT("Wrap");
+	default: return TEXT("SceneSelect");
+	}
+}
+
+void AFCPencilCharacter::CompleteStep(int32 I)
+{
+	if (Flow != EFCFlow::Rehearsal || RStep != I || I > 4) return;
+	RDone[I] = true; RStep = I + 1;
+	FFCSound::PlayOne2D(this, TEXT("hit_s_0"), 0.8f, 1.6f);
+	UE_LOG(LogTemp, Log, TEXT("FC: rehearsal step %d done -> %s"), I, *GetFlowState());
+}
+
+void AFCPencilCharacter::SkipRehearsal()
+{
+	if (Flow != EFCFlow::Rehearsal) return;
+	for (int32 i = 0; i < 5; ++i) RDone[i] = true;
+	RStep = 5;
+	UE_LOG(LogTemp, Log, TEXT("FC: rehearsal skipped"));
+}
+
+void AFCPencilCharacter::OnTargetHit(AActor* Target, bool bSlam)
+{
+	if (Flow != EFCFlow::Rehearsal) return;
+	const bool bDummyB = Cast<AFCParryDummy>(Target) != nullptr;
+	if (RStep == 1 && !bDummyB && Cast<AFCDummyTarget>(Target)) CompleteStep(1);
+	else if (RStep == 2 && bSlam && Cast<AFCDummyTarget>(Target)) CompleteStep(2);
+}
+
+void AFCPencilCharacter::OnParrySuccess(AActor* Dummy)
+{
+	if (Flow == EFCFlow::Rehearsal && RStep == 3) CompleteStep(3);
+}
+
+// Player crossed x=+200 after the rehearsal: slate, boss wakes, wall closes behind.
+void AFCPencilCharacter::StartScene1()
+{
+	if (Flow != EFCFlow::Rehearsal) return;
+	RDone[5] = true;
+	bRehearsalEverDone = true;
+	SaveProgress();
+	Flow = EFCFlow::Scene1; bArenaLocked = true; WrapT = 0.f;
+	FindBoss();
+	if (Boss.IsValid()) { Boss->ResetBoss(); Boss->SetDormant(false); }
+	UFCHUDWidget::NotifyTake(TakeNumber);
+	UE_LOG(LogTemp, Log, TEXT("FC: Scene 1 - Take %d (arena locked)"), TakeNumber);
+}
+
+void AFCPencilCharacter::ResetToRehearsal()
+{
+	CutHandle.Reset();
+	UGameplayStatics::SetGlobalTimeDilation(this, 1.f);
+	Flow = EFCFlow::Rehearsal; RStep = 0; for (bool& B : RDone) B = false;
+	MoveAccum = 0.f; bFlowXValid = false; bArenaLocked = false; bCutChoiceReady = false; bRetryAfterEditor = false; WrapT = 0.f;
+	TakeNumber = 1;
 	PlayerHP = MaxPlayerHP; InvulLeft = 0.f; HurtLeft = 0.f; bDying = false;
 	DashLeft = 0.f; bInvulnerable = false;
 	UCharacterMovementComponent* M = GetCharacterMovement();
@@ -207,9 +309,107 @@ void AFCPencilCharacter::RestartTake()
 	if (Swing) Swing->ResetToRest();
 	bCamInit = false;
 	for (TActorIterator<AFCCat> It(GetWorld()); It; ++It) It->Destroy();
-	if (Boss.IsValid()) Boss->ResetBoss();
-	UFCHUDWidget::NotifyTake(TakeNumber);
-	UE_LOG(LogTemp, Log, TEXT("FC: Scene 1 - Take %d"), TakeNumber);
+	FindBoss();
+	if (Boss.IsValid()) { Boss->ResetBoss(); Boss->SetDormant(true); }
+	UFCHUDWidget::NotifyClearOverlays();
+	UE_LOG(LogTemp, Log, TEXT("FC: back to rehearsal"));
+}
+
+void AFCPencilCharacter::ChooseSceneSelect(int32 Choice)
+{
+	if (Flow != EFCFlow::SceneSelect) return;
+	if (Choice == 0) ResetToRehearsal();
+	else if (Choice == 1) { TakeNumber = 1; EnterScene1(); }
+}
+
+void AFCPencilCharacter::ChooseCut(int32 Choice)
+{
+	if (Flow != EFCFlow::Cut || !bCutChoiceReady) return;
+	if (Choice == 0) RestartTake();
+	else
+	{
+		bRetryAfterEditor = true;
+		OpenWeaponEditor();
+		if (!bEditorOpen) { bRetryAfterEditor = false; RestartTake(); }
+	}
+}
+
+void AFCPencilCharacter::ForceBossDefeat()
+{
+	if (Flow == EFCFlow::Rehearsal) { SkipRehearsal(); StartScene1(); }
+	if (Flow != EFCFlow::Scene1) return;
+	FindBoss();
+	if (Boss.IsValid()) { Boss->SetDormant(false); Boss->ReceiveFCHit(Boss->MaxHP * 2.f, 2, FVector(1.f, 0.f, 0.f)); }
+}
+
+void AFCPencilCharacter::OnBossDefeated()
+{
+	if (Flow != EFCFlow::Scene1) return;
+	Flow = EFCFlow::Wrap; WrapT = 0.f;
+	if (BestTake <= 0 || TakeNumber < BestTake) BestTake = TakeNumber;
+	SaveProgress();
+	UE_LOG(LogTemp, Log, TEXT("FC: Scene 1 cleared on take %d (best %d)"), TakeNumber, BestTake);
+}
+
+void AFCPencilCharacter::LoadProgress()
+{
+	if (UGameplayStatics::DoesSaveGameExist(UFCProgressSave::SlotName(), 0))
+		if (UFCProgressSave* S = Cast<UFCProgressSave>(UGameplayStatics::LoadGameFromSlot(UFCProgressSave::SlotName(), 0)))
+		{ BestTake = S->BestTakeScene1; bRehearsalEverDone = S->bRehearsalDone; }
+}
+
+void AFCPencilCharacter::SaveProgress()
+{
+	if (UFCProgressSave* S = Cast<UFCProgressSave>(UGameplayStatics::CreateSaveGameObject(UFCProgressSave::StaticClass())))
+	{
+		S->BestTakeScene1 = BestTake; S->bRehearsalDone = bRehearsalEverDone;
+		UGameplayStatics::SaveGameToSlot(S, UFCProgressSave::SlotName(), 0);
+	}
+}
+
+void AFCPencilCharacter::TickFlow(float RealDt)
+{
+	UWorld* W = GetWorld();
+	if (!ParryDummyB.IsValid()) for (TActorIterator<AFCParryDummy> It(W); It; ++It) { ParryDummyB = *It; break; }
+	if (ParryDummyB.IsValid()) ParryDummyB->bAttackEnabled = Flow != EFCFlow::Rehearsal || RStep >= 3;
+	FindBoss();
+
+	const FVector L = GetActorLocation();
+	UCharacterMovementComponent* M = GetCharacterMovement();
+	float WallX = 0.f; bool bWall = false;
+	if (Flow == EFCFlow::Rehearsal)
+	{
+		if (bFlowXValid) { const float Dx = FMath::Abs(L.X - LastFlowX); if (Dx < 150.f) MoveAccum += Dx; }
+		LastFlowX = L.X; bFlowXValid = true;
+		if (RStep == 0 && MoveAccum >= 300.f) CompleteStep(0);
+		if (RStep < 5)
+		{
+			bWall = true; WallX = ArenaGateX;
+			if (L.X > ArenaGateX - 5.f)
+			{
+				SetActorLocation(FVector(ArenaGateX - 5.f, L.Y, L.Z), false, nullptr, ETeleportType::None);
+				M->Velocity.X = FMath::Min(M->Velocity.X, 0.f);
+			}
+		}
+		else if (L.X > ArenaGateX) StartScene1();
+	}
+	else if (bArenaLocked)
+	{
+		bWall = true; WallX = ArenaLockX;
+		if (L.X < ArenaLockX)
+		{
+			SetActorLocation(FVector(ArenaLockX, L.Y, L.Z), false, nullptr, ETeleportType::None);
+			M->Velocity.X = FMath::Max(M->Velocity.X, 0.f);
+		}
+	}
+	if (bWall)  // the invisible wall is drawn as a single ink line
+		DrawDebugLine(W, FVector(WallX, L.Y, StartLoc.Z - 45.f), FVector(WallX, L.Y, StartLoc.Z + 900.f), FCUI::ColLine.ToFColor(true), false, 0.f, SDPG_Foreground, 4.f);
+
+	if (Flow == EFCFlow::Wrap)
+	{
+		WrapT += RealDt;
+		if (WrapT >= 2.5f) { Flow = EFCFlow::SceneSelect; UE_LOG(LogTemp, Log, TEXT("FC: scene select")); }
+	}
 }
 
 void AFCPencilCharacter::EnsureHUD()
@@ -222,7 +422,7 @@ void AFCPencilCharacter::EnsureHUD()
 	HUD->SetPawn(this);
 	HUD->AddToViewport(10);
 	HUD->TakeWidget()->ForceVolatile(true);
-	UFCHUDWidget::NotifyTake(TakeNumber);
+	if (Flow != EFCFlow::Rehearsal) UFCHUDWidget::NotifyTake(TakeNumber);
 }
 
 void AFCPencilCharacter::DrawHUD()
@@ -247,7 +447,8 @@ void AFCPencilCharacter::Tick(float DeltaTime)
 	DeltaTime = FMath::Clamp(FMath::IsFinite(DeltaTime) ? DeltaTime : 0.f, 0.f, 1.f / 30.f);
 	UCharacterMovementComponent* M = GetCharacterMovement();
 	if (M->IsFalling()) FallSpeedMin = FMath::Min(FallSpeedMin, M->Velocity.Z); else FallSpeedMin = 0.f;
-	const float Move = (bRightHeld ? 1.f : 0.f) - (bLeftHeld ? 1.f : 0.f);
+	const float Move = IsInputBlocked() ? 0.f : (bRightHeld ? 1.f : 0.f) - (bLeftHeld ? 1.f : 0.f);
+	TickFlow(FMath::Clamp(FMath::IsFinite(FApp::GetDeltaTime()) ? (float)FApp::GetDeltaTime() : 0.f, 0.f, 1.f / 30.f));
 
 	// Dash: fixed-duration horizontal burst, no gravity, i-frames.
 	if (DashLeft > 0.f)
@@ -273,6 +474,7 @@ void AFCPencilCharacter::Tick(float DeltaTime)
 	if (JumpBufferLeft > 0.f && DashLeft <= 0.f && (bGround || (CoyoteLeft > 0.f && !bJumpedSinceGround)))
 	{
 		LaunchCharacter(FVector(0.f, 0.f, M->JumpZVelocity), false, true);
+		CompleteStep(0);
 		JumpBufferLeft = 0.f; CoyoteLeft = 0.f; bJumpedSinceGround = true; bJumpCut = false;
 		Squash(0.85f, 1.2f);
 	}
@@ -303,7 +505,7 @@ void AFCPencilCharacter::Tick(float DeltaTime)
 	if (!Boss.IsValid()) { for (TActorIterator<AFCNekormancerProp> It(GetWorld()); It; ++It) { Boss = *It; break; } }
 	bool bNearBoss = false;
 	FVector BossC = Loc;
-	if (Boss.IsValid()) { BossC = Boss->GetBodyCenter(); bNearBoss = FMath::Abs(BossC.X - Loc.X) < 2500.f; }
+	if (Boss.IsValid()) { BossC = Boss->GetBodyCenter(); bNearBoss = !Boss->IsDormant() && FMath::Abs(BossC.X - Loc.X) < 2500.f; }
 	CamBossBlend = FMath::FInterpTo(CamBossBlend, bNearBoss ? 1.f : 0.f, RealDt, 2.5f);
 	CamDist = FMath::FInterpTo(CamDist, FMath::Lerp(CamDistTarget, FMath::Max(CamDistTarget, 3000.f), CamBossBlend), RealDt, 8.f);
 	const float FightX = FMath::Clamp((BossC.X - Loc.X) * 0.5f, -1400.f, 1400.f);
@@ -377,6 +579,7 @@ void AFCPencilCharacter::ApplyWeaponArt(const TArray<FString>& Rows, const FStri
 	if (!Weapon) return;
 	Weapon->BuildFromArt(Rows, Name);
 	if (Swing) Swing->ResetToRest();
+	CompleteStep(4);
 }
 
 float AFCPencilCharacter::GetWeaponMass() const { return Weapon ? Weapon->Mass : 0.f; }
@@ -414,6 +617,7 @@ void AFCPencilCharacter::CloseWeaponEditor()
 		PC->SetInputMode(Mode);
 		PC->bShowMouseCursor = true;
 	}
+	if (bRetryAfterEditor && Flow == EFCFlow::Cut) { bRetryAfterEditor = false; RestartTake(); }
 }
 
 void AFCPencilCharacter::EditorSetCell(int32 X, int32 Y, int32 V)

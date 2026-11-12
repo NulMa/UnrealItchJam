@@ -20,6 +20,8 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Test") FString GetPhaseName() const;
 	/** Seconds until the strike; -1 if not in telegraph. */
 	UFUNCTION(BlueprintCallable, Category = "Test") float GetTimeToStrike() const;
+	/** Rehearsal: false keeps the dummy idle (no telegraph/strike). */
+	bool bAttackEnabled = true;
 	UPROPERTY(BlueprintReadOnly, VisibleAnywhere, Category = "Test") int32 ParryCount = 0;
 	UPROPERTY(BlueprintReadOnly, VisibleAnywhere, Category = "Test") int32 HitCount = 0;
 

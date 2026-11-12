@@ -12,6 +12,11 @@ class AFCDotWeapon;
 class UFCWeaponEditorWidget;
 class UFCHUDWidget;
 class AFCNekormancerProp;
+class AFCParryDummy;
+class UFCProgressSave;
+
+/** Take/scene flow state. */
+enum class EFCFlow : uint8 { Rehearsal, Scene1, Cut, Wrap, SceneSelect };
 
 /** Pencil placeholder character: 2.5D side-view movement (XZ plane), mouse-aimed facing, dot-weapon swings. */
 UCLASS()
@@ -30,6 +35,30 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Test") void TestSwingRelease();
 	UFUNCTION(BlueprintCallable, Category = "Test") int32 GetPlayerHP() const { return PlayerHP; }
 	UFUNCTION(BlueprintCallable, Category = "Test") int32 GetTakeNumber() const { return TakeNumber; }
+
+	// ---------------- Take / scene flow (test hooks live on the pencil) ----------------
+	/** "Rehearsal_a".."Rehearsal_f" / "Scene1" / "Cut" / "Wrap" / "SceneSelect". */
+	UFUNCTION(BlueprintCallable, Category = "Flow") FString GetFlowState() const;
+	/** Jump straight to rehearsal step f (walk right to begin Scene 1). No-op outside rehearsal. */
+	UFUNCTION(BlueprintCallable, Category = "Flow") void SkipRehearsal();
+	/** Wake the boss if needed (starting Scene 1) and kill it: WRAP, then Scene Select after 2.5 s. */
+	UFUNCTION(BlueprintCallable, Category = "Flow") void ForceBossDefeat();
+	/** Scene Select choice: 0 = back to rehearsal, 1 = replay Scene 1. Ignored outside SceneSelect. */
+	UFUNCTION(BlueprintCallable, Category = "Flow") void ChooseSceneSelect(int32 Choice);
+	/** Death card choice: 0 = retry, 1 = Editing Room then retry. Ignored unless the card is showing. */
+	UFUNCTION(BlueprintCallable, Category = "Flow") void ChooseCut(int32 Choice);
+
+	EFCFlow GetFlow() const { return Flow; }
+	int32 GetRehearsalStep() const { return RStep; }
+	bool IsRehearsalStepDone(int32 I) const { return I >= 0 && I < 6 && RDone[I]; }
+	bool IsCutChoiceReady() const { return bCutChoiceReady; }
+	int32 GetBestTake() const { return BestTake; }
+	bool IsRehearsalEverDone() const { return bRehearsalEverDone; }
+	bool IsInputBlocked() const { return Flow == EFCFlow::Cut || Flow == EFCFlow::SceneSelect; }
+	// Notifications from gameplay actors.
+	void OnTargetHit(AActor* Target, bool bSlam);
+	void OnParrySuccess(AActor* Dummy);
+	void OnBossDefeated();
 	AFCNekormancerProp* GetBoss() const { return Boss.Get(); }
 	/** Boss damage: false if ignored (i-frames, dash, dying). Loses HP, 0.8 s invulnerability + blink, knockback, hurt sound. */
 	bool TakeHit(int32 Damage, const FVector& KnockDir);
@@ -81,7 +110,7 @@ private:
 	void LeftUp() { bLeftHeld = false; }
 	void RightDown() { bRightHeld = true; }
 	void RightUp() { bRightHeld = false; }
-	void JumpPressed() { bJumpHeld = true; JumpBufferLeft = JumpBufferTime; }
+	void JumpPressed() { if (IsInputBlocked()) return; bJumpHeld = true; JumpBufferLeft = JumpBufferTime; }
 	void JumpReleased() { bJumpHeld = false; }
 	void ToggleDebug();
 	void Squash(float X, float Y) { SquashX = X; SquashY = Y; }
@@ -94,7 +123,7 @@ private:
 	void ZoomOut() { CamDistTarget = FMath::Clamp(CamDistTarget / 0.9f, CamDistMin, CamDistMax); }
 	void UpdateSprite();
 	bool bAttackAnimPlaying = false;
-	void P1() { SelectPreset(0); }
+	void P1() { if (Flow == EFCFlow::SceneSelect) ChooseSceneSelect(1); else SelectPreset(0); }
 	void P2() { SelectPreset(1); }
 	void P3() { SelectPreset(2); }
 	void P4() { SelectPreset(3); }
@@ -131,4 +160,26 @@ private:
 	void ToggleDebugText();
 	UPROPERTY() TObjectPtr<UFCHUDWidget> HUD;
 	float ShakeAmp = 0.f, ShakeDur = 0.1f, ShakeLeft = 0.f;
+
+	// Flow
+	EFCFlow Flow = EFCFlow::Rehearsal;
+	int32 RStep = 0, BestTake = 0;
+	bool RDone[6] = { false, false, false, false, false, false };
+	bool bCutChoiceReady = false, bRetryAfterEditor = false, bArenaLocked = false, bRehearsalEverDone = false, bFlowXValid = false;
+	float MoveAccum = 0.f, LastFlowX = 0.f, WrapT = 0.f;
+	TWeakObjectPtr<AFCParryDummy> ParryDummyB;
+	static constexpr float ArenaSpawnX = 260.f, ArenaGateX = 200.f, ArenaLockX = 150.f;
+	void FindBoss();
+	void TickFlow(float RealDt);
+	void CompleteStep(int32 I);
+	void StartScene1();
+	void EnterScene1();
+	void ResetToRehearsal();
+	void LoadProgress();
+	void SaveProgress();
+	void KeyR() { if (Flow == EFCFlow::Cut) ChooseCut(0); }
+	void KeyE() { if (Flow == EFCFlow::Cut) ChooseCut(1); }
+	void Key0() { if (Flow == EFCFlow::SceneSelect) ChooseSceneSelect(0); }
+	void KeyEnter() { if (Flow == EFCFlow::Rehearsal && !bEditorOpen) CompleteStep(4); }
+	void KeyBackspace() { if (Flow == EFCFlow::Rehearsal) SkipRehearsal(); }
 };

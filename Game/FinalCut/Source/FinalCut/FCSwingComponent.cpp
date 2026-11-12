@@ -421,6 +421,7 @@ void UFCSwingComponent::ApplyHit(AActor* T, float Dmg, float Impact, const FVect
 	{
 		C->LaunchCharacter(FVector((C->bFacingRight ? -1.f : 1.f) * (30.f + 25.f * Stage), 0.f, 0.f), false, false);  // tiny recoil, <= 80 cm/s
 		C->AddCameraKick(Dir2, FMath::Lerp(6.f, 30.f, Tw) * StageMul[Stage]);  // along the tip velocity, not random
+		C->OnTargetHit(T, bSlamSwing);
 	}
 }
 

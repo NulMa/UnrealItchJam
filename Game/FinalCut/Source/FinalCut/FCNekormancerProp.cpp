@@ -141,6 +141,15 @@ void AFCNekormancerProp::BeginPlay()
 			L->SetMaterial(0, M);
 			L->SetRenderCustomDepth(true); L->SetCustomDepthStencilValue(1);  // keep the dark line out of the PP blank-paper threshold
 		}
+	if (bDormant) SetDormant(true);
+}
+
+void AFCNekormancerProp::SetDormant(bool bOn)
+{
+	bDormant = bOn;
+	StepT = 0.f;
+	const FLinearColor Tint = bOn ? FLinearColor(0.62f, 0.62f, 0.62f, 1.f) : FLinearColor::White;
+	for (UFCSpriteComponent* C : { Body.Get(), HandA.Get(), HandB.Get(), BaitA.Get(), BaitB.Get() }) if (C) C->SetTint(Tint);
 }
 
 namespace
@@ -177,7 +186,7 @@ bool AFCNekormancerProp::OverlapsBody(const FVector& P, float Radius) const
 
 void AFCNekormancerProp::ReceiveFCHit(float Damage, int32 Stage, const FVector& Dir)
 {
-	if (Step == EStep::Dead) return;
+	if (Step == EStep::Dead || bDormant) return;
 	if (!FMath::IsFinite(Damage)) Damage = 0.f;
 	TotalDamage += Damage;
 	BossHP = FMath::Max(0.f, BossHP - Damage);
@@ -293,7 +302,7 @@ void AFCNekormancerProp::BeginRecovery()
 
 void AFCNekormancerProp::ForcePattern(const FString& Name)
 {
-	if (Step == EStep::Dead) return;
+	if (Step == EStep::Dead || bDormant) return;
 	EPat N = EPat::None;
 	if (Name.Equals(TEXT("Reposition"), ESearchCase::IgnoreCase)) N = EPat::Reposition;
 	else if (Name.Equals(TEXT("Swap"), ESearchCase::IgnoreCase)) N = EPat::Swap;
@@ -311,6 +320,7 @@ void AFCNekormancerProp::ForcePattern(const FString& Name)
 void AFCNekormancerProp::UpdateAI(float Dt)
 {
 	if (Step == EStep::Dead) return;
+	if (bDormant) { StepT = 0.f; return; }
 	StepT += Dt;
 	switch (Step)
 	{
@@ -378,6 +388,7 @@ void AFCNekormancerProp::Die()
 	if (UTexture2D* T = FCLoadTex(TEXT("Nekormancer_Dead"))) Body->PlayOnce(T, 5, 6.f);
 	UE_LOG(LogTemp, Log, TEXT("FC: THAT'S A WRAP! (boss defeated)"));
 	UFCHUDWidget::NotifyWrap();
+	if (AFCPencilCharacter* PP = Cast<AFCPencilCharacter>(UGameplayStatics::GetPlayerPawn(this, 0))) PP->OnBossDefeated();
 	// Slow-mo for 0.5 real seconds (re-asserted every real tick so other hit-stop users can't cut it short).
 	if (SlowHandle.IsValid()) FTSTicker::GetCoreTicker().RemoveTicker(SlowHandle);
 	float Left = 0.5f;

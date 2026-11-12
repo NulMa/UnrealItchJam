@@ -74,7 +74,8 @@ void AFCParryDummy::Tick(float DeltaTime)
 	switch (Phase)
 	{
 	case EPhase::Idle:
-		if (PhaseT >= IdleTime)
+		if (!bAttackEnabled) PhaseT = 0.f;
+		else if (PhaseT >= IdleTime)
 		{
 			if (P) FaceSign = P->GetActorLocation().X >= GetActorLocation().X ? 1.f : -1.f;
 			SetPhase(EPhase::Telegraph);
@@ -103,7 +104,7 @@ void AFCParryDummy::Tick(float DeltaTime)
 					float Stagger = 0.f;
 					if (P->Swing && P->Swing->IsParryWindowActive() && P->Swing->TryParry(this, Stagger))
 					{
-						++ParryCount; OnParried(Stagger);
+						++ParryCount; OnParried(Stagger); P->OnParrySuccess(this);
 						UE_LOG(LogTemp, Log, TEXT("FC: PARRY! (count %d)"), ParryCount);
 					}
 					else
