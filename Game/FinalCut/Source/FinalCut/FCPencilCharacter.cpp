@@ -5,6 +5,7 @@
 #include "Components/CapsuleComponent.h"
 #include "Components/InputComponent.h"
 #include "FCSpriteComponent.h"
+#include "FCHittable.h"
 #include "Engine/Texture2D.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/Engine.h"
@@ -22,9 +23,15 @@ AFCPencilCharacter::AFCPencilCharacter()
 
 	UCharacterMovementComponent* M = GetCharacterMovement();
 	M->bOrientRotationToMovement = false;
-	M->MaxWalkSpeed = 600.f;
-	M->JumpZVelocity = 700.f;
-	M->AirControl = 0.6f;
+	M->MaxWalkSpeed = 800.f;
+	M->MaxAcceleration = 8000.f;
+	M->BrakingDecelerationWalking = 8000.f;
+	M->GroundFriction = 10.f;
+	M->bUseSeparateBrakingFriction = false;
+	M->GravityScale = 2.6f;
+	M->JumpZVelocity = 1250.f;
+	M->AirControl = 0.85f;
+	M->BrakingDecelerationFalling = 2500.f;
 	M->SetPlaneConstraintEnabled(true);
 	M->SetPlaneConstraintNormal(FVector(0.f, 1.f, 0.f));  // lock to the XZ play plane
 
@@ -43,8 +50,8 @@ AFCPencilCharacter::AFCPencilCharacter()
 	Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("Camera"));
 	Camera->SetupAttachment(GetCapsuleComponent());
 	Camera->SetUsingAbsoluteRotation(true);
-	Camera->SetRelativeLocation(CamBase);
-	Camera->SetWorldRotation(FRotator(-5.f, -90.f, 0.f));
+	Camera->SetUsingAbsoluteLocation(true);  // lag/look-ahead handled manually
+	Camera->SetWorldRotation(FRotator(0.f, -90.f, 0.f));
 	Camera->SetFieldOfView(50.f);
 	Camera->bUsePawnControlRotation = false;
 
@@ -82,20 +89,35 @@ void AFCPencilCharacter::SetupPlayerInputComponent(UInputComponent* In)
 	In->BindKey(EKeys::RightMouseButton, IE_Pressed, this, &AFCPencilCharacter::SwingR);
 	In->BindKey(EKeys::MouseScrollUp, IE_Pressed, this, &AFCPencilCharacter::ZoomIn);
 	In->BindKey(EKeys::MouseScrollDown, IE_Pressed, this, &AFCPencilCharacter::ZoomOut);
+	In->BindKey(EKeys::F1, IE_Pressed, this, &AFCPencilCharacter::ToggleDebug);
 	In->BindKey(EKeys::One, IE_Pressed, this, &AFCPencilCharacter::P1);
 	In->BindKey(EKeys::Two, IE_Pressed, this, &AFCPencilCharacter::P2);
 	In->BindKey(EKeys::Three, IE_Pressed, this, &AFCPencilCharacter::P3);
 	In->BindKey(EKeys::Four, IE_Pressed, this, &AFCPencilCharacter::P4);
 }
 
+void AFCPencilCharacter::ToggleDebug() { GFCDebugHitboxes = !GFCDebugHitboxes; }
+
 void AFCPencilCharacter::Dash()
 {
 	const float Now = GetWorld()->GetRealTimeSeconds();
-	if (Now - LastDashTime < DashCooldown) return;
+	if (Now - LastDashTime < DashCooldown || DashLeft > 0.f) return;
 	LastDashTime = Now;
 	const float Move = (bRightHeld ? 1.f : 0.f) - (bLeftHeld ? 1.f : 0.f);
-	const float Dir = Move != 0.f ? Move : (bFacingRight ? 1.f : -1.f);
-	LaunchCharacter(FVector(Dir * DashSpeed, 0.f, 0.f), true, false);
+	DashDir = Move != 0.f ? Move : (bFacingRight ? 1.f : -1.f);
+	DashLeft = DashTime;
+	bInvulnerable = true;
+	UCharacterMovementComponent* M = GetCharacterMovement();
+	M->MaxWalkSpeed = DashSpeed;
+	M->GravityScale = 0.f;
+	M->Velocity = FVector(DashDir * DashSpeed, 0.f, 0.f);
+}
+
+void AFCPencilCharacter::Landed(const FHitResult& Hit)
+{
+	Super::Landed(Hit);
+	bJumpedSinceGround = false; bJumpCut = false;
+	Squash(1.25f, 0.8f);
 }
 
 void AFCPencilCharacter::SwingL() { Swing->RequestSwing(false); }
@@ -109,7 +131,39 @@ void AFCPencilCharacter::AddCameraShake(float AmpCm, float Duration)
 void AFCPencilCharacter::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
-	AddMovementInput(FVector(1.f, 0.f, 0.f), (bRightHeld ? 1.f : 0.f) - (bLeftHeld ? 1.f : 0.f));
+	UCharacterMovementComponent* M = GetCharacterMovement();
+	const float Move = (bRightHeld ? 1.f : 0.f) - (bLeftHeld ? 1.f : 0.f);
+
+	// Dash: fixed-duration horizontal burst, no gravity, i-frames.
+	if (DashLeft > 0.f)
+	{
+		DashLeft -= DeltaTime;
+		M->Velocity.X = DashDir * DashSpeed; M->Velocity.Z = 0.f;
+		AddMovementInput(FVector(1.f, 0.f, 0.f), DashDir);
+		if (DashLeft <= 0.f)
+		{
+			DashLeft = 0.f; bInvulnerable = false;
+			M->MaxWalkSpeed = WalkSpeed; M->GravityScale = BaseGravityScale;
+			M->Velocity.X = DashDir * WalkSpeed;
+		}
+	}
+	else AddMovementInput(FVector(1.f, 0.f, 0.f), Move);
+
+	// Jump: buffer + coyote time + variable height.
+	const bool bGround = M->IsMovingOnGround();
+	if (bGround) { CoyoteLeft = CoyoteTime; bJumpedSinceGround = false; }
+	else CoyoteLeft = FMath::Max(0.f, CoyoteLeft - DeltaTime);
+	JumpBufferLeft = FMath::Max(0.f, JumpBufferLeft - DeltaTime);
+	if (JumpBufferLeft > 0.f && DashLeft <= 0.f && (bGround || (CoyoteLeft > 0.f && !bJumpedSinceGround)))
+	{
+		LaunchCharacter(FVector(0.f, 0.f, M->JumpZVelocity), false, true);
+		JumpBufferLeft = 0.f; CoyoteLeft = 0.f; bJumpedSinceGround = true; bJumpCut = false;
+		Squash(0.85f, 1.2f);
+	}
+	if (!bGround && !bJumpHeld && !bJumpCut && bJumpedSinceGround && M->Velocity.Z > 0.f && DashLeft <= 0.f)
+	{
+		M->Velocity.Z *= JumpCutMul; bJumpCut = true;
+	}
 
 	// Facing: mouse projected onto the play plane (Y = actor Y).
 	if (APlayerController* PC = Cast<APlayerController>(GetController()))
@@ -119,25 +173,35 @@ void AFCPencilCharacter::Tick(float DeltaTime)
 			bFacingRight = (O + D * ((GetActorLocation().Y - O.Y) / D.Y)).X >= GetActorLocation().X;
 	}
 
-	// Camera shake: decaying random offset in real time (unaffected by hit-stop dilation).
+	// Camera: lag + look-ahead, floor line ~30% from the bottom; shake in real time.
+	const float RealDt = FApp::GetDeltaTime();
 	FVector Shake = FVector::ZeroVector;
 	if (ShakeLeft > 0.f)
 	{
-		ShakeLeft = FMath::Max(0.f, ShakeLeft - FApp::GetDeltaTime());
+		ShakeLeft = FMath::Max(0.f, ShakeLeft - RealDt);
 		const float A = ShakeAmp * ShakeLeft / ShakeDur;
 		Shake = FVector(FMath::FRandRange(-A, A), 0.f, FMath::FRandRange(-A, A));
 	}
-	CamDist = FMath::FInterpTo(CamDist, CamDistTarget, FApp::GetDeltaTime(), 8.f);
-	CamBase.Y = CamDist;
-	Camera->SetRelativeLocation(CamBase + Shake);
+	CamDist = FMath::FInterpTo(CamDist, CamDistTarget, RealDt, 8.f);
+	const FVector Loc = GetActorLocation();
+	const FVector Target(Loc.X + (bFacingRight ? CamLookAhead : -CamLookAhead), Loc.Y + CamDist, Loc.Z + CamDist * 0.086f);
+	if (!bCamInit) { CamPos = Target; bCamInit = true; }
+	CamPos = FMath::VInterpTo(CamPos, Target, RealDt, CamLag);
+	CamPos.Y = Target.Y;
+	Camera->SetWorldLocation(CamPos + Shake);
 	UpdateSprite();
+
+	// Squash/stretch eases back to 1 in ~0.12 s.
+	const float K = 1.f - FMath::Exp(-RealDt * 25.f);
+	SquashX = FMath::Lerp(SquashX, 1.f, K); SquashY = FMath::Lerp(SquashY, 1.f, K);
+	Sprite->SetScaleMul(FVector2D(SquashX, SquashY));
 
 	if (Weapon && GEngine)
 	{
 		GEngine->AddOnScreenDebugMessage(1000, 0.f, FColor::Cyan, FString::Printf(
-			TEXT("[%d] %s   M %.1f kg  I %.3f kg m2  R %.2f m\nomega %.1f rad/s   tip speed %.1f m/s\nlast: %s\nKeys: A/D move, Space jump, Shift dash, LMB/RMB swing, 1-4 weapon"),
+			TEXT("[%d] %s   M %.1f kg  I %.3f kg m2  R %.2f m\nomega %.1f rad/s   tip speed %.1f m/s\nlast: %s\nswing time %.3f s   iframes %d   debug(F1) %d\nKeys: A/D move, Space jump, Shift dash, LMB/RMB swing, 1-4 weapon, F1 hitboxes"),
 			PresetIdx + 1, *Weapon->PresetName, Weapon->Mass, Weapon->Inertia, Weapon->Reach,
-			Swing->GetOmega(), Swing->GetTipSpeed(), *Swing->GetLastHitText()));
+			Swing->GetOmega(), Swing->GetTipSpeed(), *Swing->GetLastHitText(), Swing->GetLastSwingDur(), bInvulnerable ? 1 : 0, GFCDebugHitboxes ? 1 : 0));
 	}
 }
 

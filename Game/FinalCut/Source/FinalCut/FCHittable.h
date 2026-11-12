@@ -3,6 +3,8 @@
 #include "UObject/Interface.h"
 #include "FCHittable.generated.h"
 
+extern bool GFCDebugHitboxes;  // F1 toggle
+
 UINTERFACE(MinimalAPI)
 class UFCHittable : public UInterface
 {

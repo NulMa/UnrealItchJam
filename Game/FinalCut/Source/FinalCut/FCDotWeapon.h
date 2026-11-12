@@ -4,6 +4,7 @@
 #include "FCDotWeapon.generated.h"
 
 class UProceduralMeshComponent;
+class UMaterialInstanceDynamic;
 
 /** One length-wise column of weapon cells (grouped by local X in cell units). */
 struct FFCColumn
@@ -23,8 +24,8 @@ public:
 
 	static constexpr int32 PresetCount = 4;
 	static constexpr int32 MaxGrid = 24;
-	static constexpr float CellCm = 4.f;   // cell edge
-	static constexpr float ThickCm = 3.f;  // extrusion along local Y
+	static constexpr float CellCm = 9.f;   // cell edge
+	static constexpr float ThickCm = 6.f;  // extrusion along local Y
 
 	/** Rows of ". w g b H" characters (H = handle, gray mass). */
 	void BuildFromArt(const TArray<FString>& Rows, const FString& Name);
@@ -35,6 +36,12 @@ public:
 	FVector ColumnWorld(int32 i) const { return GetActorTransform().TransformPosition(FVector(Columns[i].Pos.X, 0.f, Columns[i].Pos.Y)); }
 
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UProceduralMeshComponent> Mesh;
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UProceduralMeshComponent> Trail;
+	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> MID;
+
+	void SetFlash(float F);
+	/** Ribbon from world-space (inner, tip) sample pairs, oldest first; alpha fades to 0 at the oldest. Empty clears. */
+	void UpdateTrail(const TArray<FVector>& Inner, const TArray<FVector>& Tip);
 
 	FString PresetName;
 	float Mass = 0.f;      // kg

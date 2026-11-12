@@ -19,7 +19,12 @@ public:
 	virtual void Tick(float DeltaTime) override;
 	virtual void ReceiveFCHit(float Damage, int32 Stage, const FVector& Dir) override;
 
-	UPROPERTY(VisibleAnywhere) TObjectPtr<UBoxComponent> HitBox;
+	/** Per-part silhouette boxes (texel rects from docs/spike-hitboxes.json). Block only ECC_Visibility. */
+	UPROPERTY() TArray<TObjectPtr<UBoxComponent>> BodyBoxes;
+	UPROPERTY() TArray<TObjectPtr<UBoxComponent>> HandABoxes;
+	UPROPERTY() TArray<TObjectPtr<UBoxComponent>> HandBBoxes;
+	UPROPERTY() TArray<TObjectPtr<UBoxComponent>> BaitABoxes;
+	UPROPERTY() TArray<TObjectPtr<UBoxComponent>> BaitBBoxes;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UFCSpriteComponent> Body;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UFCSpriteComponent> HandA;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UFCSpriteComponent> HandB;

@@ -29,7 +29,7 @@ public:
 	void RequestSwing(bool bRightClick);
 
 	// --- Tuning ---
-	UPROPERTY(EditAnywhere, Category = "Swing") float PlayerTorque = 60.f;   // N*m
+	UPROPERTY(EditAnywhere, Category = "Swing") float PlayerTorque = 6000.f;   // N*m
 	UPROPERTY(EditAnywhere, Category = "Swing") float BrakeMul = 1.5f;
 	UPROPERTY(EditAnywhere, Category = "Swing") float DampingCoef = 0.05f;   // quadratic air drag (N*m per (rad/s)^2)
 	UPROPERTY(EditAnywhere, Category = "Swing") float GravityScale = 1.f;
@@ -37,13 +37,18 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Swing") float RestAngleDeg = 55.f;
 	UPROPERTY(EditAnywhere, Category = "Swing") float FrontArcDeg = 110.f;
 	UPROPERTY(EditAnywhere, Category = "Swing") float BackArcDeg = 250.f;
-	UPROPERTY(EditAnywhere, Category = "Swing") float MaxOmega = 60.f;       // rad/s safety clamp
-	UPROPERTY(EditAnywhere, Category = "Swing") FVector HandleOffset = FVector(25.f, 5.f, 10.f);
+	UPROPERTY(EditAnywhere, Category = "Swing") float MaxOmega = 30.f;       // rad/s cap
+	UPROPERTY(EditAnywhere, Category = "Swing") FVector HandleOffset = FVector(25.f, 120.f, 10.f);  // Y +120: always in front of gameplay objects
+	UPROPERTY(EditAnywhere, Category = "Swing") float InputBuffer = 0.2f;
+	UPROPERTY(EditAnywhere, Category = "Swing") float LungeLight = 450.f;
+	UPROPERTY(EditAnywhere, Category = "Swing") float LungeHeavy = 200.f;
+	UPROPERTY(EditAnywhere, Category = "Swing") float HitRecoil = 120.f;
+	UPROPERTY(EditAnywhere, Category = "Swing") float TrailTime = 0.12f;
 
 	UPROPERTY(EditAnywhere, Category = "Damage") float DamageExponent = 0.6f;
-	UPROPERTY(EditAnywhere, Category = "Damage") float DamageScale = 5.f;
-	UPROPERTY(EditAnywhere, Category = "Damage") float MediumImpact = 10.f;
-	UPROPERTY(EditAnywhere, Category = "Damage") float LargeImpact = 25.f;
+	UPROPERTY(EditAnywhere, Category = "Damage") float DamageScale = 1.f;
+	UPROPERTY(EditAnywhere, Category = "Damage") float MediumImpact = 60.f;
+	UPROPERTY(EditAnywhere, Category = "Damage") float LargeImpact = 200.f;
 
 	UPROPERTY(EditAnywhere, Category = "Juice") float HitStopSmall = 0.03f;
 	UPROPERTY(EditAnywhere, Category = "Juice") float HitStopMedium = 0.06f;
@@ -60,6 +65,8 @@ public:
 	float GetTheta() const { return Theta; }
 	float GetTipSpeed() const;
 	FString GetLastHitText() const { return LastHitText; }
+	float GetLastSwingDur() const { return LastSwingDur; }
+	bool IsSwinging() const { return State == EFCSwingState::Swing || State == EFCSwingState::Brake; }
 
 	UPROPERTY() TObjectPtr<AFCDotWeapon> Weapon;
 
@@ -72,6 +79,7 @@ private:
 	void StartTimeFx(float StopTime, bool bSlowMo);
 	bool TimeFxTick(float RealDt);
 	void PlaceWeapon(float ThetaDeg) const;
+	void RecordTrail(float Dt);
 
 	EFCSwingState State = EFCSwingState::Rest;
 	float Theta = -55.f, Omega = 0.f, StateTime = 0.f;
@@ -79,6 +87,9 @@ private:
 	int32 RestSign = -1, PendingRestSign = -1;
 	float Dir = 1.f;
 	int32 Buffered = 0;  // 0 none, 1 left, 2 right
+	float BufferAge = 0.f, SwingClock = 0.f, LastSwingDur = 0.f, FlashV = 0.f;
+	TArray<FVector> TrailInner, TrailTip;
+	TArray<float> TrailAge;
 	TSet<TObjectPtr<AActor>> HitActors;
 	FString LastHitText = TEXT("-");
 

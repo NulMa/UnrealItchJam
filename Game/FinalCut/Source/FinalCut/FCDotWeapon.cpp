@@ -1,6 +1,7 @@
 #include "FCDotWeapon.h"
 #include "ProceduralMeshComponent.h"
 #include "Materials/MaterialInterface.h"
+#include "Materials/MaterialInstanceDynamic.h"
 
 AFCDotWeapon::AFCDotWeapon()
 {
@@ -9,6 +10,45 @@ AFCDotWeapon::AFCDotWeapon()
 	Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Mesh->SetCastShadow(false);
 	SetRootComponent(Mesh);
+
+	Trail = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("Trail"));
+	Trail->SetupAttachment(Mesh);
+	Trail->SetUsingAbsoluteLocation(true);
+	Trail->SetUsingAbsoluteRotation(true);
+	Trail->SetUsingAbsoluteScale(true);
+	Trail->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Trail->SetCastShadow(false);
+}
+
+void AFCDotWeapon::SetFlash(float F)
+{
+	if (MID) MID->SetScalarParameterValue(TEXT("Flash"), F);
+}
+
+void AFCDotWeapon::UpdateTrail(const TArray<FVector>& Inner, const TArray<FVector>& Tip)
+{
+	const int32 N = FMath::Min(Inner.Num(), Tip.Num());
+	if (N < 2) { Trail->ClearAllMeshSections(); return; }
+	if (!Trail->GetMaterial(0))
+	{
+		if (UMaterialInterface* M = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/FinalCut/Materials/M_TrailVC.M_TrailVC")))
+			Trail->SetMaterial(0, M);
+	}
+	TArray<FVector> V, Nrm; TArray<int32> T; TArray<FVector2D> UV; TArray<FLinearColor> C; TArray<FProcMeshTangent> Tan;
+	for (int32 i = 0; i < N; ++i)
+	{
+		const float A = 0.75f * (float)i / (float)(N - 1);
+		V.Add(Inner[i]); V.Add(Tip[i]);
+		Nrm.Add(FVector(0, 1, 0)); Nrm.Add(FVector(0, 1, 0));
+		UV.Add(FVector2D(0, 0)); UV.Add(FVector2D(1, 0));
+		C.Add(FLinearColor(1.f, 1.f, 1.f, A * 0.5f)); C.Add(FLinearColor(1.f, 1.f, 1.f, A));
+		if (i > 0)
+		{
+			const int32 b = (i - 1) * 2;
+			T.Append({ b, b + 1, b + 2, b + 1, b + 3, b + 2 });
+		}
+	}
+	Trail->CreateMeshSection_LinearColor(0, V, T, Nrm, UV, C, Tan, false);
 }
 
 static TArray<FString> PresetArt(int32 I, FString& Name)
@@ -16,20 +56,24 @@ static TArray<FString> PresetArt(int32 I, FString& Name)
 	switch (I)
 	{
 	case 0: Name = TEXT("Dagger");
-		return { TEXT("..w....."),
-				 TEXT("Hwwggggg"),
-				 TEXT("..w.....") };
+		return { TEXT("..g.www."),
+				 TEXT("Hggwwwww"),
+				 TEXT("..g.....") };
 	case 1: Name = TEXT("Longsword");
-		return { TEXT("..g..............."),
-				 TEXT("Hwgwwwwwwwwwwwwwww"),
-				 TEXT("..g...............") };
+		return { TEXT("...g............"),
+				 TEXT("....wwwwwwwwwwww"),
+				 TEXT("Hggggwwwwwwwwwww"),
+				 TEXT("...g............") };
 	case 2: Name = TEXT("Hammer");
-		return { TEXT(".........bb"),
-				 TEXT("Hwwwwwwwwbb") };
-	default: Name = TEXT("Sickle");
-		return { TEXT("..........bb"),
-				 TEXT("..........b."),
-				 TEXT("Hwwwwwwwwwb.") };
+		return { TEXT(".............bbbbb"),
+				 TEXT(".............bbbbb"),
+				 TEXT("Hwwwwwwwwwwwwbbbbb"),
+				 TEXT(".............bbbbb"),
+				 TEXT(".............bbbbb") };
+	default: Name = TEXT("Scythe");
+		return { TEXT("...........bbbbbb."),
+				 TEXT("..........bb....bb"),
+				 TEXT("Hwwwwwwwwwb.......") };
 	}
 }
 
@@ -51,8 +95,8 @@ void AFCDotWeapon::BuildFromArt(const TArray<FString>& Rows, const FString& Name
 		if (r < 0 || r >= H || c < 0 || c >= MaxGrid || !Rows[r].IsValidIndex(c)) return 0;
 		switch (Rows[r][c]) { case 'w': return 1; case 'g': case 'H': return 2; case 'b': return 3; default: return 0; }
 	};
-	static const float CellMass[] = { 0.f, 0.5f, 1.f, 2.f };
-	static const FLinearColor CellColor[] = { FLinearColor::Black, FLinearColor(0.95f, 0.95f, 0.95f), FLinearColor(0.5f, 0.5f, 0.5f), FLinearColor(0.08f, 0.08f, 0.08f) };
+	static const float CellMass[] = { 0.f, 2.f, 3.f, 3.5f };
+	static const FLinearColor CellColor[] = { FLinearColor::Black, FLinearColor(0.95f, 0.95f, 0.95f), FLinearColor(0.55f, 0.55f, 0.55f), FLinearColor(0.10f, 0.10f, 0.16f) };
 	// Cell centre in grid space (cm): X right, Z up.
 	auto CellPos = [&](int32 r, int32 c) { return FVector2D((c + 0.5f) * CellCm, (H - 1 - r + 0.5f) * CellCm); };
 
@@ -134,8 +178,13 @@ void AFCDotWeapon::BuildFromArt(const TArray<FString>& Rows, const FString& Name
 			}
 		}
 	Mesh->CreateMeshSection_LinearColor(0, Vtx, Tri, Nrm, UV, Clr, Tan, false);
-	if (UMaterialInterface* M = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/EngineDebugMaterials/VertexColorMaterial")))
-		Mesh->SetMaterial(0, M);
+	if (!MID)
+	{
+		UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/FinalCut/Materials/M_WeaponVC.M_WeaponVC"));
+		if (!Base) { UE_LOG(LogTemp, Error, TEXT("FC: M_WeaponVC missing")); Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/EngineDebugMaterials/VertexColorMaterial")); }
+		if (Base) MID = UMaterialInstanceDynamic::Create(Base, this);
+	}
+	if (MID) Mesh->SetMaterial(0, MID);
 }
 
 void AFCDotWeapon::SetPose(const FVector& HandleWorld, float ThetaDeg, bool bFacingRight)

@@ -19,6 +19,7 @@ public:
 	virtual void BeginPlay() override;
 	virtual void Tick(float DeltaTime) override;
 	virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
+	virtual void Landed(const FHitResult& Hit) override;
 
 	void AddCameraShake(float AmpCm, float Duration);
 	void SelectPreset(int32 Index);
@@ -32,18 +33,29 @@ public:
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UFCSwingComponent> Swing;
 	UPROPERTY() TObjectPtr<AFCDotWeapon> Weapon;
 
-	UPROPERTY(EditAnywhere, Category = "Move") float DashSpeed = 900.f;
-	UPROPERTY(EditAnywhere, Category = "Move") float DashCooldown = 0.6f;
+	UPROPERTY(EditAnywhere, Category = "Move") float DashSpeed = 2000.f;
+	UPROPERTY(EditAnywhere, Category = "Move") float DashTime = 0.16f;
+	UPROPERTY(EditAnywhere, Category = "Move") float DashCooldown = 0.5f;
+	UPROPERTY(EditAnywhere, Category = "Move") float WalkSpeed = 800.f;
+	UPROPERTY(EditAnywhere, Category = "Move") float BaseGravityScale = 2.6f;
+	UPROPERTY(EditAnywhere, Category = "Move") float JumpCutMul = 0.45f;
+	UPROPERTY(EditAnywhere, Category = "Move") float CoyoteTime = 0.1f;
+	UPROPERTY(EditAnywhere, Category = "Move") float JumpBufferTime = 0.12f;
+	UPROPERTY(EditAnywhere, Category = "Camera") float CamLag = 10.f;
+	UPROPERTY(EditAnywhere, Category = "Camera") float CamLookAhead = 150.f;
 
 	bool bFacingRight = true;
+	bool bInvulnerable = false;  // i-frames (dash)
 
 private:
 	void LeftDown() { bLeftHeld = true; }
 	void LeftUp() { bLeftHeld = false; }
 	void RightDown() { bRightHeld = true; }
 	void RightUp() { bRightHeld = false; }
-	void JumpPressed() { Jump(); }
-	void JumpReleased() { StopJumping(); }
+	void JumpPressed() { bJumpHeld = true; JumpBufferLeft = JumpBufferTime; }
+	void JumpReleased() { bJumpHeld = false; }
+	void ToggleDebug();
+	void Squash(float X, float Y) { SquashX = X; SquashY = Y; }
 	void Dash();
 	void SwingL();
 	void SwingR();
@@ -55,11 +67,14 @@ private:
 	void P3() { SelectPreset(2); }
 	void P4() { SelectPreset(3); }
 
-	bool bLeftHeld = false, bRightHeld = false;
+	bool bLeftHeld = false, bRightHeld = false, bJumpHeld = false, bJumpCut = false, bJumpedSinceGround = false;
+	float JumpBufferLeft = 0.f, CoyoteLeft = 0.f, DashLeft = 0.f, DashDir = 1.f, SquashX = 1.f, SquashY = 1.f;
+	FVector CamPos = FVector::ZeroVector;
+	bool bCamInit = false;
 	float LastDashTime = -100.f;
 	int32 PresetIdx = 0;
-	FVector CamBase = FVector(0.f, -1600.f, 150.f);
-	float CamDist = 2600.f, CamDistTarget = 2600.f;
+	FVector CamBase = FVector(0.f, 2200.f, 190.f);
+	float CamDist = 2200.f, CamDistTarget = 2200.f;
 	UPROPERTY() TObjectPtr<UTexture2D> TexIdle;
 	UPROPERTY() TObjectPtr<UTexture2D> TexRun;
 	UPROPERTY() TObjectPtr<UTexture2D> TexJump;

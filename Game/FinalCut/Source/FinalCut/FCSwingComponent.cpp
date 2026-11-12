@@ -4,6 +4,9 @@
 #include "FCPencilCharacter.h"
 #include "Kismet/GameplayStatics.h"
 #include "DrawDebugHelpers.h"
+#include "GameFramework/CharacterMovementComponent.h"
+
+bool GFCDebugHitboxes = false;
 
 UFCSwingComponent::UFCSwingComponent()
 {
@@ -38,8 +41,9 @@ void UFCSwingComponent::PlaceWeapon(float ThetaDeg) const
 void UFCSwingComponent::RequestSwing(bool bRightClick)
 {
 	if (!Weapon) return;
+	Buffered = bRightClick ? 2 : 1; BufferAge = 0.f;  // single-slot input buffer (InputBuffer s)
 	if (State == EFCSwingState::Rest) StartSwing(bRightClick);
-	else Buffered = bRightClick ? 2 : 1;  // single-slot input buffer
+	else if (State == EFCSwingState::Recover) EnterRest();  // recovery/overshoot is cancelable
 }
 
 void UFCSwingComponent::StartSwing(bool bRightClick)
@@ -49,9 +53,11 @@ void UFCSwingComponent::StartSwing(bool bRightClick)
 	SwingTarget = RestUnwrapped + Dir * (bRightClick ? BackArcDeg : FrontArcDeg);
 	PendingRestSign = -RestSign;
 	const float Heavy = FMath::Clamp(Weapon->Mass / 20.f, 0.f, 1.f);  // heavier -> longer wind-up
-	WindTarget = Theta - Dir * FMath::Lerp(5.f, 10.f, Heavy);
-	WindTime = FMath::Lerp(0.05f, 0.12f, Heavy);
-	State = EFCSwingState::Windup; StateTime = 0.f; Buffered = 0; HitActors.Reset();
+	WindTarget = Theta - Dir * FMath::Lerp(4.f, 8.f, Heavy);
+	WindTime = FMath::Lerp(0.04f, 0.08f, Heavy);
+	State = EFCSwingState::Windup; StateTime = 0.f; Buffered = 0; HitActors.Reset(); SwingClock = 0.f;
+	if (AFCPencilCharacter* C = Cast<AFCPencilCharacter>(GetOwner()))
+		C->LaunchCharacter(FVector((C->bFacingRight ? 1.f : -1.f) * FMath::Lerp(LungeLight, LungeHeavy, Heavy), 0.f, 0.f), false, false);
 }
 
 void UFCSwingComponent::EnterRest()
@@ -69,6 +75,25 @@ void UFCSwingComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAct
 	if (!Weapon || DeltaTime <= 0.f) return;
 	const int32 N = FMath::Clamp(FMath::CeilToInt(DeltaTime * 240.f), 1, 4);
 	for (int32 i = 0; i < N; ++i) Step(DeltaTime / N);
+	if (Buffered && (BufferAge += DeltaTime) > InputBuffer) Buffered = 0;
+	FlashV = FMath::Max(0.f, FlashV - DeltaTime * 6.f);
+	Weapon->SetFlash(FlashV);
+	RecordTrail(DeltaTime);
+}
+
+void UFCSwingComponent::RecordTrail(float Dt)
+{
+	for (float& A : TrailAge) A += Dt;
+	while (TrailAge.Num() && TrailAge[0] > TrailTime) { TrailAge.RemoveAt(0); TrailInner.RemoveAt(0); TrailTip.RemoveAt(0); }
+	if (IsSwinging())
+	{
+		const FTransform T = Weapon->GetActorTransform();
+		const float R = Weapon->Reach * 100.f;
+		FVector In = T.TransformPosition(FVector(R * 0.6f, 0.f, 0.f)), Tp = T.TransformPosition(FVector(R, 0.f, 0.f));
+		In.Y = Tp.Y = GetOwner()->GetActorLocation().Y + HandleOffset.Y - 5.f;  // Y +115
+		TrailInner.Add(In); TrailTip.Add(Tp); TrailAge.Add(0.f);
+	}
+	Weapon->UpdateTrail(TrailInner, TrailTip);
 }
 
 void UFCSwingComponent::Step(float h)
@@ -80,7 +105,8 @@ void UFCSwingComponent::Step(float h)
 	auto PD = [&](float Target, float K) { return K * FMath::DegreesToRadians(Target - Theta) - 2.f * FMath::Sqrt(K) * Omega; };
 
 	PlaceWeapon(Theta);
-	TArray<FVector> Prev; for (int32 i = 0; i < Weapon->Columns.Num(); ++i) Prev.Add(Weapon->ColumnWorld(i));
+	const float PlaneY = GetOwner()->GetActorLocation().Y;  // sweeps run in the gameplay plane, weapon is drawn at +Y
+	TArray<FVector> Prev; for (int32 i = 0; i < Weapon->Columns.Num(); ++i) { FVector P = Weapon->ColumnWorld(i); P.Y = PlaneY; Prev.Add(P); }
 	const bool bSweeping = State == EFCSwingState::Swing || State == EFCSwingState::Brake;
 
 	float Alpha = 0.f;
@@ -94,7 +120,7 @@ void UFCSwingComponent::Step(float h)
 	}
 	Omega = FMath::Clamp(Omega + Alpha * h, -MaxOmega, MaxOmega);
 	Theta += FMath::RadiansToDegrees(Omega) * h;
-	StateTime += h;
+	StateTime += h; SwingClock += h;
 
 	switch (State)
 	{
@@ -102,10 +128,10 @@ void UFCSwingComponent::Step(float h)
 		if (FMath::Abs(Theta - WindTarget) < 1.5f || StateTime > WindTime) { State = EFCSwingState::Swing; StateTime = 0.f; }
 		break;
 	case EFCSwingState::Swing:
-		if (Dir * (Theta - SwingTarget) >= 0.f || StateTime > 1.5f) { State = EFCSwingState::Brake; StateTime = 0.f; }
+		if (Dir * (Theta - SwingTarget) >= 0.f || StateTime > 1.5f) { LastSwingDur = SwingClock; State = EFCSwingState::Brake; StateTime = 0.f; }
 		break;
 	case EFCSwingState::Brake:
-		if (Dir * Omega <= 0.f) { Omega = 0.f; State = EFCSwingState::Recover; StateTime = 0.f; }
+		if (Dir * Omega <= 0.f) { Omega = 0.f; State = EFCSwingState::Recover; StateTime = 0.f; if (Buffered) EnterRest(); }
 		break;
 	case EFCSwingState::Recover:
 		if (FMath::Abs(Theta - SwingTarget) < 3.f || (StateTime > 0.08f && FMath::Abs(Omega) < 1.5f)) EnterRest();
@@ -116,7 +142,7 @@ void UFCSwingComponent::Step(float h)
 	PlaceWeapon(Theta);
 	if (bSweeping)
 	{
-		TArray<FVector> Cur; for (int32 i = 0; i < Weapon->Columns.Num(); ++i) Cur.Add(Weapon->ColumnWorld(i));
+		TArray<FVector> Cur; for (int32 i = 0; i < Weapon->Columns.Num(); ++i) { FVector P = Weapon->ColumnWorld(i); P.Y = PlaneY; Cur.Add(P); }
 		Sweep(Prev, Cur);
 	}
 }
@@ -127,13 +153,14 @@ void UFCSwingComponent::Sweep(const TArray<FVector>& Prev, const TArray<FVector>
 	TMap<AActor*, FCand> Best;
 	FCollisionQueryParams Q(SCENE_QUERY_STAT(FCSwing), false, GetOwner());
 	Q.AddIgnoredActor(Weapon);
-	const FCollisionShape Sphere = FCollisionShape::MakeSphere(AFCDotWeapon::CellCm * 1.5f);
+	const FCollisionShape Sphere = FCollisionShape::MakeSphere(AFCDotWeapon::CellCm * 1.3f);
 	const float W = FMath::Abs(Omega);
 	for (int32 i = 0; i < Weapon->Columns.Num(); ++i)
 	{
 		const FFCColumn& Col = Weapon->Columns[i];
 		if (Col.DistM <= 0.f || Prev[i].Equals(Cur[i], 0.01f)) continue;
-		TArray<FHitResult> Hits;
+		if (GFCDebugHitboxes) DrawDebugSphere(GetWorld(), Cur[i], Sphere.GetSphereRadius(), 8, FColor::Green, false, 0.f);
+			TArray<FHitResult> Hits;
 		if (!GetWorld()->SweepMultiByChannel(Hits, Prev[i], Cur[i], FQuat::Identity, ECC_Visibility, Sphere, Q)) continue;
 		const float V = W * Col.DistM;
 		const float Impact = Col.Mass * V;
@@ -166,6 +193,9 @@ void UFCSwingComponent::ApplyHit(AActor* T, float Dmg, float Impact, const FVect
 	const float Stops[] = { HitStopSmall, HitStopMedium, HitStopLarge };
 	const float Shakes[] = { ShakeSmall, ShakeMedium, ShakeLarge };
 	StartTimeFx(Stops[Stage], Stage == 2);
+	FlashV = 1.f;
+	if (AFCPencilCharacter* C = Cast<AFCPencilCharacter>(GetOwner()))
+		C->LaunchCharacter(FVector((C->bFacingRight ? -1.f : 1.f) * HitRecoil * (1.f + Stage * 0.5f), 0.f, 0.f), false, false);
 	if (AFCPencilCharacter* C = Cast<AFCPencilCharacter>(GetOwner())) C->AddCameraShake(Shakes[Stage], 0.2f + 0.1f * Stage);
 }
 
