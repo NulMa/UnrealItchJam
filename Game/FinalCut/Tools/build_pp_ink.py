@@ -129,7 +129,7 @@ else if (lum < 0.015) col = float3(0.02, 0.018, 0.017);       // front-layer sil
 col *= clamp(grain, 0.6, 1.15);
 col = lerp(col, Ink.rgb, ink);
 // occlusion reveal: player (stencil 2) behind something -> draw its silhouette through the occluder
-if (ST.r > 1.5 && ST.r < 2.5 && M0.r < d0 - 5.0) col = lerp(col, float3(0.92, 0.91, 0.88), 0.72);
+if (ST.r > 1.5 && ST.r < 2.5 && M0.r > d0 + 5.0 && M0.r < 1.0e6) col = lerp(col, float3(0.92, 0.91, 0.88), 0.72);
 return col;
 '''.replace('FIGL', '%f' % CFG['figure_lum']).replace('CON', '%f' % CFG['contrast']).replace('LO.xxx', '(%f).xxx' % CFG['lo']).replace('HI.xxx', '(%f).xxx' % CFG['hi']).replace('TINT', '%f,%f,%f' % CFG['tint']).replace('VOID', '%f' % CFG['void_lum'])
 
