@@ -47,9 +47,10 @@ PreToolUse 훅으로 Bash 명령을 고쳐서 출력을 미리 걸러 낸다. �
 
 | 도구 | 상태 | 판단 |
 |---|---|---|
-| context-mode (mksglu) | 설치 v1.0.134, 최신 v2.1.7. 이번 세션에서 fetch가 크래시했고 MCP 연결에도 실패 | **`/context-mode:ctx-upgrade`로 업그레이드하거나 제거.** 큰 출력을 격리하는 효과는 있지만, 오래된 버전은 오히려 작업을 막는다 |
-| claude-code-cache-fix 2.0.6 (cnighswonger) | `claude` 명령을 감싸서 실행 중. 원본은 `badclaude` | 캐시 수명 1시간과 캐시 통계가 이제 기본 기능이다. **패치가 필요한지 다시 볼 것.** Claude Code를 업데이트할 때마다 깨질 위험이 있다. `/usage`의 캐시 적중률이 원본(`badclaude`)과 비슷하면 제거를 권장한다 |
-| cc-cache-fix (Rangizingo) | `claude-patched`. 현재 PATH에 없음 | 사용하지 않음. 폴더 정리 대상 |
+| context-mode (mksglu) | ✅ **v2.1.8로 업그레이드**(11/12). 이전 v1.0.134는 fetch 크래시가 있었다 | 유지. 공식 권장(PreToolUse로 출력을 미리 거르기)과 방향이 같고 활발히 관리된다. 업데이트: `claude plugin update context-mode@context-mode`. 단, 훅이 curl과 큰 Read를 막으니 필요하면 PowerShell이나 ctx 도구로 우회한다 |
+| claude-code-cache-fix (cnighswonger) | ❌ **제거**(11/12) | Node preload 방식(NODE_OPTIONS)인데 설정돼 있지 않았고, Claude Code가 네이티브 exe로 바뀌어 실제로는 동작하지 않고 있었다. 캐시 수명 1시간은 이제 기본 기능이다 |
+| badclaude | 설치돼 있음 | 원본 Claude Code가 아니라 별도의 서드파티 패키지다(예전 문서의 "원본 = badclaude"는 틀린 내용). 쓰지 않으면 `npm uninstall -g badclaude` |
+| cc-cache-fix (Rangizingo) | `Desktop/Dev/cc-cache-fix` 폴더만 남아 있음 | 사용하지 않음. 폴더는 지워도 된다 |
 
 ## 모델
 
