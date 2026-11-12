@@ -33,13 +33,15 @@
 ```
 docs/
   handoff.md            데스크톱 인수인계 (새 세션은 여기부터)
+  LESSONS.md            작업 노하우 기록 (Glass Box 개발 로그 재료)
   setup.md              환경·MCP·레포·제출 체크리스트
   ai-3d-asset-tools.md  Meshy/Tripo 등 3D 생성 툴 현황과 API
   quality-bar.md        플레이테스트에서 얻은 품질 기준 (검수 체크리스트)
   resources.md          참고 링크 (공식 문서, 튜토리얼, 알려진 이슈)
   agent-skill-guide.md  Claude Code 에이전트·스킬 구성 가이드
   token-context.md      토큰 절약·컨텍스트 관리 (2026-11 공식 문서 기준)
-Game/                   UE 프로젝트 (테마 발표 후 생성)
+Game/                   UE 프로젝트 (기획 확정 후 생성)
+FEEDBACK.md             피드백 인박스 (세션 시작 때 확인)
 ```
 
 `.env`(API 키)는 커밋하지 않는다. PC마다 직접 만든다.
