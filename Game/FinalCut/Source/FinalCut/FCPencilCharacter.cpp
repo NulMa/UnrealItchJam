@@ -71,7 +71,7 @@ AFCPencilCharacter::AFCPencilCharacter()
 	Camera->SetUsingAbsoluteRotation(true);
 	Camera->SetUsingAbsoluteLocation(true);  // lag/look-ahead handled manually
 	Camera->SetWorldRotation(FRotator(0.f, -90.f, 0.f));
-	Camera->SetFieldOfView(50.f);
+	Camera->SetFieldOfView(32.f);  // narrow FOV: flatter, less 3D perspective
 	Camera->bUsePawnControlRotation = false;
 
 	Swing = CreateDefaultSubobject<UFCSwingComponent>(TEXT("Swing"));
@@ -584,8 +584,20 @@ void AFCPencilCharacter::Tick(float DeltaTime)
 	CamDist = FMath::FInterpTo(CamDist, FMath::Lerp(CamDistTarget, FMath::Max(CamDistTarget, 3000.f), CamBossBlend), RealDt, 8.f);
 	const float FightX = FMath::Clamp((BossC.X - Loc.X) * 0.5f, -1400.f, 1400.f);
 	const float FightZ = FMath::Clamp((BossC.Z - Loc.Z) * 0.5f, 0.f, 350.f);
-	const FVector Target(Loc.X + (bFacingRight ? CamLookAhead : -CamLookAhead) * (1.f - CamBossBlend) + FightX * CamBossBlend,
-		Loc.Y + CamDist, Loc.Z + 120.f + CamDist * 0.11f + FightZ * CamBossBlend);   // lift with distance: ground line sits low in frame
+	// view half extents at the play plane (UE FOV is horizontal)
+	float VX = 16.f, VY = 9.f;
+	if (GEngine && GEngine->GameViewport) { FVector2D VS; GEngine->GameViewport->GetViewportSize(VS); if (VS.X > 1.f && VS.Y > 1.f) { VX = VS.X; VY = VS.Y; } }
+	const float HalfW = CamDist * FMath::Tan(FMath::DegreesToRadians(Camera->FieldOfView * 0.5f));
+	const float HalfH = HalfW * VY / VX;
+	float TX = Loc.X + (bFacingRight ? CamLookAhead : -CamLookAhead) * (1.f - CamBossBlend) + FightX * CamBossBlend;
+	// never show beyond the arena (X -2400..4600)
+	const float ArenaL = -2400.f, ArenaR = 4600.f;
+	TX = (ArenaR - ArenaL) <= 2.f * HalfW ? (ArenaL + ArenaR) * 0.5f : FMath::Clamp(TX, ArenaL + HalfW, ArenaR - HalfW);
+	// floor line ~22% above the bottom of the frame
+	// camera height is anchored to the floor; jumps are followed only 30% so near layers visibly parallax
+	const float FloorZ0 = 2.f;
+	const FVector Target(TX, Loc.Y + CamDist, FloorZ0 + 0.56f * HalfH + 0.3f * FMath::Max(0.f, Loc.Z - 47.f));
+	LampZ = (0.f + 0.56f * 4000.f * FMath::Tan(FMath::DegreesToRadians(16.f)) * VY / VX) + 4000.f * FMath::Tan(FMath::DegreesToRadians(16.f)) * VY / VX + 600.f;   // above the top edge even with the boss-fight rise
 	DrawHUD();
 	if (InvulLeft > 0.f)
 	{
@@ -659,11 +671,11 @@ void AFCPencilCharacter::UpdateStageSpots(float Dt, const FVector& BossC, bool b
 		if (LampFade <= 0.f) { LampIdx = PendingLamp; PendingLamp = -1; }
 	}
 	else LampFade = FMath::Min(1.f, LampFade + A / 0.25f);
-	if (ProjF(FVector(LampX(LampIdx), 0.f, 1700.f), U, V)) SrcP = FVector4(U, V, 0, 0);
+	if (ProjF(FVector(LampX(LampIdx), 0.f, LampZ), U, V)) SrcP = FVector4(U, V, 0, 0);
 	if (ProjF(PLoc + FVector(0, 0, 60.f), U, V))
 		SpotP = SpotP + (FVector4(U, V, 0.30f, LampFade) - SpotP) * K;
 	SpotP.W = LampFade;
-	if (!bBossSrcSet || (bBossAwake && !bBossSrcAwake)) { BossSrcW = FVector(BossC.X, 0.f, 2100.f); bBossSrcSet = true; bBossSrcAwake = bBossAwake; }
+	if (!bBossSrcSet || (bBossAwake && !bBossSrcAwake)) { BossSrcW = FVector(BossC.X, 0.f, LampZ + 300.f); bBossSrcSet = true; bBossSrcAwake = bBossAwake; }
 	if (ProjF(BossSrcW, U, V)) SrcB = FVector4(U, V, 0, 0);
 	if (ProjF(BossC, U, V))
 		SpotB = SpotB + (FVector4(U, V, 0.36f, bBossAwake ? 1.f : 0.35f) - SpotB) * K;

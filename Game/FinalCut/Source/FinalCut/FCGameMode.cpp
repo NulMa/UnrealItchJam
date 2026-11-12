@@ -28,7 +28,7 @@ void AFCGameMode::BeginPlay()
 		if (PC->Camera)
 		{
 			FActorSpawnParameters FP; FP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-			if (AFCStageFrame* SF = GetWorld()->SpawnActor<AFCStageFrame>(PC->Camera->GetComponentLocation(), FRotator::ZeroRotator, FP)) SF->Init(PC->Camera);
+			/* stage frame removed: top border is world-fixed set dressing now */
 		}
 	for (const float Dx : { 400.f, 700.f })
 	{

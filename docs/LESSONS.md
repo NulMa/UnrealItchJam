@@ -22,3 +22,4 @@
 - 11/13 보일링 리서치(Noris 2011 Temporal Noise Control, Kalnins WYSIWYG NPR, Bénard 2010, Spider-Verse 2s 홀드, Edge Sketch 파라미터) 반영: 월드 고정 노이즈(WorldPosition 노드), 보일 그림 5장 비반복 셔플·그림별 성의도 0.5~1.5, 3옥타브+지역 마스크, 깊이 기울기로 구한 접선 방향 오차(획 시작·끝 이동), 느슨한 2번째 획. 출시작의 구체 수치는 미확인.
 - 11/13 'Restore Packages' 복원 창: taskkill /F로 에디터를 죽이면 Saved/Autosaves/PackageRestoreData.json이 남아 다음 실행이 막힘(자동화 불가). 해결: 자동 저장 끔(DefaultEditorPerProjectUserSettings.ini), 재시작은 Tools/ue_restart.sh [build]만 사용(정상 종료→빌드→복원 데이터 삭제→실행→MCP 대기, 대화상자 감지 시 Esc).
 - 11/13 전체 화면 검증은 PIE에서 콘솔 'HighResShot 1280x720' → Saved/Screenshots (에디터 레이아웃에 가린 뷰포트 캡처보다 정확, PP 포함). 가림 판정은 CustomDepth > SceneDepth(플레이어가 더 멂)일 때.
+- 11/13 구현 에이전트가 '빌드 성공'을 보고했지만 소스에 변경이 없던 사례 발생 → 에이전트 보고 후 반드시 grep으로 핵심 변경 존재를 확인하고 화면으로 검증.

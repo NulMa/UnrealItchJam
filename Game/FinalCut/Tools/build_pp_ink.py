@@ -104,7 +104,7 @@ float3 jC = SceneTextureLookup(bi+float2(0,px.y*wi),14,false).rgb, jD = SceneTex
 float jmin = min(min(dot(j0,0.333.xxx), dot(jA,0.333.xxx)), min(min(dot(jB,0.333.xxx), dot(jC,0.333.xxx)), dot(jD,0.333.xxx)));
 float crease = saturate(((abs(iA+iB-2*i0)+abs(iC+iD-2*i0))/max(i0,1.0))*NS*40.0-0.6);
 float cedge = saturate(max(max(length(jA-j0), length(jB-j0)), max(length(jC-j0), length(jD-j0)))*CSN - 0.9) * step(0.36, jmin);
-float interior = saturate(crease + cedge) * 0.75;
+float interior = saturate(crease * 0.6 + cedge * 0.5) * 0.45;   // simplified silhouettes: weak interior lines
 float e1 = sil1;
 float gap1 = step(0.16, n.v(wq*0.9 + sd + 90.0));                           // pen lifts
 float ink = max(saturate(e1) * gap1, interior);
@@ -126,6 +126,10 @@ float lum = dot(c0, float3(0.299,0.587,0.114));
 float3 col = lerp(lum.xxx, c0, Sat);                          // 5-15 % saturation
 col = lerp(lum.xxx * 0.0 + 0.5, col, CON) ;                   // weaker contrast around mid-gray
 col = lerp(LO.xxx, HI.xxx, saturate(col)) * float3(TINT);     // squash into dark..gray (no whites)
+// layer value grouping: pull each depth band toward one flat tone so layers read as painted planes
+float band = saturate((d0 - 4300.0) / 4000.0);
+float bandTone = lerp(0.30, 0.16, band);
+col = lerp(col, bandTone.xxx * float3(TINT), 0.35 * band);
 if (lum < VOID && d0 > 60000.0) col = Paper.rgb * (1.0 - 0.9*SDK);              // empty void = dim paper
 else if (lum < 0.015) col = float3(0.02, 0.018, 0.017);       // front-layer silhouettes stay black
 col *= clamp(grain, 0.6, 1.15);

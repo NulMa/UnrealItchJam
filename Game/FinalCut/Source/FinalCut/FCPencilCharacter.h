@@ -94,8 +94,8 @@ public:
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UFCSpriteComponent> Sprite;
 	/** Set false if the source art faces left. */
 	UPROPERTY(EditAnywhere, Category = "Sprite") bool bSpriteFacesRight = true;
-	UPROPERTY(EditAnywhere, Category = "Camera") float CamDistMin = 800.f;
-	UPROPERTY(EditAnywhere, Category = "Camera") float CamDistMax = 7000.f;
+	UPROPERTY(EditAnywhere, Category = "Camera") float CamDistMin = 1500.f;
+	UPROPERTY(EditAnywhere, Category = "Camera") float CamDistMax = 4000.f;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UFCSwingComponent> Swing;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UFCFxComponent> Fx;
 	/** Settings: halves debris / dust counts and disables impact frames. */
@@ -154,7 +154,8 @@ private:
 	float LastDashTime = -100.f;
 	int32 PresetIdx = 0;
 	FVector CamBase = FVector(0.f, 2400.f, 190.f);
-	float CamDist = 6000.f, CamDistTarget = 6000.f;  // default framing = the old max zoom-out (user)
+	float CamDist = 4000.f, CamDistTarget = 4000.f;
+	float LampZ = 1700.f;  // lighting batten height, recomputed from framing so lamps stay off-screen  // default framing = the old max zoom-out (user)
 	FVector4 SpotP = FVector4(0.5, 0.5, 0.16, 1), SpotB = FVector4(0.5, 0.5, 0.32, 0.35);
 	float SpotDark = 0.f;
 	FVector4 SrcP = FVector4(0.5, -0.5, 0, 0), SrcB = FVector4(0.5, -0.5, 0, 0);

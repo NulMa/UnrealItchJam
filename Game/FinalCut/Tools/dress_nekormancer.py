@@ -65,13 +65,36 @@ apron.set_folder_path('Dressing/Layer_L0')
 unreal.get_editor_subsystem(unreal.LevelEditorSubsystem).save_current_level()
 
 # --- upper stage ("flies"): curtain borders, battens with lamps, rigging — fills the top of the wide default framing ---
-for x in range(X0 - 600, X1 + 600, 560):
-    put('SM_proscenium_curtain_bay', x, -500, 0, 1.4, DARK, 'L2', z=1250)            # first border
-    put('SM_proscenium_curtain_bay', x + 280, -2300, 0, 1.6, DARK, 'L3', z=1550)     # second border, further back
+# Continuous borders that always run past the top edge of the frame (never a visible cut-off)
+for x in range(X0 - 2400, X1 + 2400, 1100):
+    put('SM_proscenium_curtain_bay', x, 1500, 0, 2.8, FG, 'L0', z=720)               # near black valance, top of frame
+for x in range(X0 - 1800, X1 + 1800, 560):
+    put('SM_proscenium_curtain_bay', x, -500, 0, 1.4, DARK, 'L2', z=900)             # first border, hangs into the frame top
+    put('SM_proscenium_curtain_bay', x + 280, -2300, 0, 2.0, DARK, 'L3', z=1000)     # second border
 for x in range(X0, X1, 1100):
-    put('SM_scaffolding_section', x, -2600, 0, 1.4, DARK, 'L3', z=1900)               # catwalk truss
-    put('SM_floodlight_mast', x + 500, -900, 180, 0.25, SET, 'L2', z=1700)            # hanging lamps (upside-down mast heads)
+    put('SM_scaffolding_section', x, -2600, 0, 1.4, DARK, 'L3', z=1500)               # catwalk truss
 # tall back wall so nothing reads as empty sky
 for x in range(X0 - 600, X1 + 600, 560):
     put('SM_proscenium_curtain_bay', x, -5200, 0, 3.0, DARK, 'L3', z=0)
+unreal.get_editor_subsystem(unreal.LevelEditorSubsystem).save_current_level()
+
+# Arena ends: black walls through every depth beyond the playable bounds (X -2400 / 4600)
+cube = unreal.load_asset('/Engine/BasicShapes/Cube')
+for cx in (-2400 - 1500, 4600 + 1500):
+    wall = eas.spawn_actor_from_object(cube, unreal.Vector(cx, -2000, 1000), unreal.Rotator(0, 0, 0))
+    wall.set_actor_scale3d(unreal.Vector(30, 80, 40))
+    wall.static_mesh_component.set_material(0, FG)
+    wall.static_mesh_component.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION)
+    wall.set_folder_path('Dressing/Layer_L0')
+unreal.get_editor_subsystem(unreal.LevelEditorSubsystem).save_current_level()
+
+# Invisible pawn blockers at the arena bounds (player can't walk past the black end walls)
+for bx in (-2400 - 50, 4600 + 50):
+    b = eas.spawn_actor_from_object(cube, unreal.Vector(bx, 0, 1000), unreal.Rotator(0, 0, 0))
+    b.set_actor_scale3d(unreal.Vector(1, 10, 40))
+    c = b.static_mesh_component
+    c.set_collision_profile_name('BlockAllDynamic')
+    c.set_collision_response_to_channel(unreal.CollisionChannel.ECC_VISIBILITY, unreal.CollisionResponseType.ECR_IGNORE)
+    b.set_actor_hidden_in_game(True)
+    b.set_folder_path('Dressing/Layer_L0')
 unreal.get_editor_subsystem(unreal.LevelEditorSubsystem).save_current_level()

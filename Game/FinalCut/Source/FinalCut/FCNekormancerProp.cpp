@@ -125,8 +125,8 @@ void AFCNekormancerProp::BeginPlay()
 	BaitB->SetSprite(FCLoadTex(TEXT("Nekormancer_BaitB")), 1, 0.f);
 
 	const FVector2D S = Body->GetSizeCm();
-	HandHeight = S.Y * 0.5f;
-	Body->SetAnchor(FVector(0, -30, 0));  // slightly behind hands/weapon (camera is at +Y)
+	HandHeight = S.Y * 0.5f - 300.f;  // follow the sunk body
+	Body->SetAnchor(FVector(0, -30, -300.f));  // frame has ~4 m of empty space under the art: sink it so the giant body fits the side-view frame  // slightly behind hands/weapon (camera is at +Y)
 	HX[0] = -HandSpread; HX[1] = HandSpread; HZ[0] = HZ[1] = HandHeight;
 	BossHP = MaxHP;
 
