@@ -4,6 +4,8 @@
 #include "FCPencilCharacter.h"
 #include "FCSwingComponent.h"
 #include "FCSound.h"
+#include "FCHUDWidget.h"
+#include "FCUIStyle.h"
 #include "Components/SphereComponent.h"
 #include "Engine/Texture2D.h"
 #include "Kismet/GameplayStatics.h"
@@ -52,7 +54,7 @@ void AFCCat::Init(AFCNekormancerProp* InBoss, const FVector& InSpawn, const FVec
 void AFCCat::ReceiveFCHit(float Damage, int32 Stage, const FVector& HitDir)
 {
 	if (State == EState::Telegraph) return;
-	DrawDebugString(GetWorld(), GetActorLocation() + FVector(0, 80.f, 150.f), TEXT("SWAT!"), nullptr, FColor::White, 0.8f, false, 3.f);
+	UFCHUDWidget::NotifyText(GetActorLocation() + FVector(0, 0, 150.f), TEXT("SWAT!"), FCUI::ColLine, 0.8f);
 	Destroy();
 }
 
@@ -106,7 +108,6 @@ void AFCCat::Tick(float DeltaTime)
 					FaceDir(Vel);
 					if (TexB) Sprite->SetSprite(TexB, 4, 12.f);
 					Sprite->SetTint(FLinearColor(0.6f, 1.f, 1.f, 1.f));
-					DrawDebugString(GetWorld(), PL + FVector(0, 80.f, 220.f), TEXT("PARRY!"), nullptr, FColor::Cyan, 1.5f, false, 5.f);
 					UE_LOG(LogTemp, Log, TEXT("FC: CAT PARRIED"));
 					return;
 				}

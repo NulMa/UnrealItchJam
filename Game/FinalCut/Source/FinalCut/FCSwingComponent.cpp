@@ -3,6 +3,7 @@
 #include "FCHittable.h"
 #include "FCSound.h"
 #include "FCPencilCharacter.h"
+#include "FCHUDWidget.h"
 #include "Kismet/GameplayStatics.h"
 #include "DrawDebugHelpers.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -134,6 +135,7 @@ bool UFCSwingComponent::TryParry(AActor* Attacker, float& OutStagger)
 	OutStagger = FMath::Lerp(0.4f, 1.2f, T);
 	LastHitText = TEXT("PARRY");
 	FFCSound::Play2D(this, TEXT("parry"), 5, 1.f, FMath::FRandRange(1.0f, 1.1f));
+	if (GetOwner()) UFCHUDWidget::NotifyParry(GetOwner()->GetActorLocation() + FVector(0.f, 0.f, 170.f));
 	FFCSound::Play2D(this, TEXT("hit_l_thud"), 5, 0.5f, 1.f);
 	StartTimeFx(HitStopMedium, false);
 	FlashV = 1.f;
@@ -411,8 +413,7 @@ void UFCSwingComponent::ApplyHit(AActor* T, float Dmg, float Impact, const FVect
 		H->ReceiveFCHit(Dmg, Stage, Dir3);
 		H->ReceiveFCKnockback(Dir2 * FMath::Lerp(150.f, 700.f, Tw) * StageMul[Stage]);
 	}
-	static const FColor Colors[] = { FColor::White, FColor::Yellow, FColor::Red };
-	DrawDebugString(GetWorld(), T->GetActorLocation() + FVector(0, 0, 130.f), FString::Printf(TEXT("%.0f"), Dmg), nullptr, Colors[Stage], 1.f, true, 1.5f + Stage);
+	UFCHUDWidget::NotifyDamage(T->GetActorLocation() + FVector(0, 0, 130.f), Dmg, Stage);
 
 	StartTimeFx(FMath::Lerp(0.035f, 0.14f, Tw) * StageMul[Stage], Stage == 2);
 	FlashV = 1.f;

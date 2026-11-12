@@ -4,6 +4,7 @@
 #include "FCPencilCharacter.h"
 #include "FCSwingComponent.h"
 #include "FCSound.h"
+#include "FCHUDWidget.h"
 #include "EngineUtils.h"
 #include "Engine/Engine.h"
 #include "Kismet/GameplayStatics.h"
@@ -173,7 +174,7 @@ void AFCNekormancerProp::ReceiveFCHit(float Damage, int32 Stage, const FVector& 
 	{
 		bPhase2 = true;
 		UE_LOG(LogTemp, Log, TEXT("FC: BOSS PHASE 2"));
-		if (GEngine) GEngine->AddOnScreenDebugMessage(1003, 2.f, FColor::Orange, TEXT("PHASE 2"), true, FVector2D(3.f, 3.f));
+		UFCHUDWidget::NotifyBanner(TEXT("PHASE 2"));
 	}
 	if (BossHP <= 0.f) Die();
 }
@@ -183,7 +184,7 @@ void AFCNekormancerProp::CatImpact(const FVector& Pt, const FVector& Dir)
 	AFCPencilCharacter* P = Cast<AFCPencilCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
 	FFCSound::PlayAt(this, TEXT("hit_m"), 5, Pt, 1.f, 0.9f);
 	FFCSound::PlayAt(this, TEXT("hit_l_thud"), 5, Pt, 1.f, 0.8f);
-	DrawDebugString(GetWorld(), Pt + FVector(0, 100.f, 150.f), FString::Printf(TEXT("%.0f !!"), CatReflectDamage), nullptr, FColor::Red, 2.f, false, 5.f);
+	UFCHUDWidget::NotifyDamage(Pt + FVector(0, 0, 150.f), CatReflectDamage, 2);
 	if (P)
 	{
 		if (P->Swing) P->Swing->PlayTimeFx(P->Swing->HitStopLarge, true);
@@ -364,8 +365,7 @@ void AFCNekormancerProp::Die()
 	for (UFCSpriteComponent* C : { HandA.Get(), HandB.Get(), BaitA.Get(), BaitB.Get() }) C->SetVisibility(false);
 	LineA->SetVisibility(false); LineB->SetVisibility(false);
 	UE_LOG(LogTemp, Log, TEXT("FC: THAT'S A WRAP! (boss defeated)"));
-	if (GEngine) GEngine->AddOnScreenDebugMessage(1002, 8.f, FColor::Yellow, TEXT("THAT'S A WRAP!"), true, FVector2D(5.f, 5.f));
-	DrawDebugString(GetWorld(), GetActorLocation() + FVector(0, 120.f, 800.f), TEXT("THAT'S A WRAP!"), nullptr, FColor::Yellow, 8.f, false, 8.f);
+	UFCHUDWidget::NotifyWrap();
 	// Slow-mo for 0.5 real seconds (re-asserted every real tick so other hit-stop users can't cut it short).
 	if (SlowHandle.IsValid()) FTSTicker::GetCoreTicker().RemoveTicker(SlowHandle);
 	float Left = 0.5f;

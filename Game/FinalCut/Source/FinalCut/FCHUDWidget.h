@@ -1,0 +1,71 @@
+#pragma once
+#include "CoreMinimal.h"
+#include "Blueprint/UserWidget.h"
+#include "FCHUDWidget.generated.h"
+
+class AFCPencilCharacter;
+
+/** Developer debug text toggle (F2). Off by default. */
+extern bool GFCDebugText;
+
+/**
+ * Gameplay HUD + film-direction overlays, painted directly with Slate draw elements (no widget blueprints):
+ * pencil HP, boss film-strip bar, scene/take + REC, take slate, CUT!, THAT'S A WRAP, PARRY!, pooled damage numbers.
+ */
+UCLASS()
+class UFCHUDWidget : public UUserWidget
+{
+	GENERATED_BODY()
+public:
+	virtual bool Initialize() override;
+	virtual int32 NativePaint(const FPaintArgs& Args, const FGeometry& AllottedGeometry, const FSlateRect& MyCullingRect, FSlateWindowElementList& OutDrawElements, int32 LayerId, const FWidgetStyle& InWidgetStyle, bool bParentEnabled) const override;
+
+	void SetPawn(AFCPencilCharacter* P) { Pawn = P; }
+
+	// --- Static notifications (no-ops if no HUD exists) ---
+	static UFCHUDWidget* Get();
+	static void NotifyTake(int32 Take);
+	static void NotifyCut();
+	static void NotifyWrap();
+	static void NotifyBanner(const FString& Text);
+	static void NotifyParry(const FVector& WorldPos);
+	/** Pooled world-to-screen number: Stage 0 small / 1 medium / 2 large. */
+	static void NotifyDamage(const FVector& WorldPos, float Amount, int32 Stage);
+	static void NotifyText(const FVector& WorldPos, const FString& Text, const FLinearColor& Col, float Life = 0.9f);
+
+private:
+	struct FPop
+	{
+		bool bActive = false, bPixel = true;
+		FVector World = FVector::ZeroVector;
+		FString Text;
+		FLinearColor Col = FLinearColor::White;
+		int32 Size = 20;
+		double Start = 0.0;
+		float Life = 1.f, Rise = 50.f, Tilt = 0.f;
+	};
+	static constexpr int32 PopCount = 24;
+	static constexpr int32 BossFrames = 30;
+
+	void AddPop(const FPop& P);
+	void PaintAll(const FGeometry& G, FSlateWindowElementList& Out, int32 Layer) const;
+
+	TWeakObjectPtr<AFCPencilCharacter> Pawn;
+	mutable FPop Pops[PopCount];
+	mutable int32 PopNext = 0;
+
+	// Overlay timers (real seconds, FPlatformTime::Seconds). Negative = inactive.
+	double TakeStart = -1000.0, CutStart = -1000.0, WrapStart = -1000.0, BannerStart = -1000.0;
+	mutable bool bClapPlayed = false;
+	int32 TakeShown = 1;
+	FString BannerText;
+
+	// Paint-time tracking
+	mutable int32 LastHP = -1;
+	mutable double HPLostTime[8];
+	mutable int32 LastFill = -1;
+	mutable double FrameLostTime[BossFrames];
+	mutable float BossAlpha = 0.f;
+	mutable int32 TrackedTake = -1;
+	mutable double LastPaintTime = 0.0;
+};

@@ -3,6 +3,8 @@
 #include "FCSound.h"
 #include "FCDotWeapon.h"
 #include "FCWeaponEditorWidget.h"
+#include "FCHUDWidget.h"
+#include "FCUIStyle.h"
 #include "Blueprint/UserWidget.h"
 #include "FCNekormancerProp.h"
 #include "FCCat.h"
@@ -104,6 +106,7 @@ void AFCPencilCharacter::SetupPlayerInputComponent(UInputComponent* In)
 	In->BindKey(EKeys::MouseScrollUp, IE_Pressed, this, &AFCPencilCharacter::ZoomIn);
 	In->BindKey(EKeys::MouseScrollDown, IE_Pressed, this, &AFCPencilCharacter::ZoomOut);
 	In->BindKey(EKeys::H, IE_Pressed, this, &AFCPencilCharacter::ToggleDebug);
+	In->BindKey(EKeys::F2, IE_Pressed, this, &AFCPencilCharacter::ToggleDebugText);
 	In->BindKey(EKeys::One, IE_Pressed, this, &AFCPencilCharacter::P1);
 	In->BindKey(EKeys::Two, IE_Pressed, this, &AFCPencilCharacter::P2);
 	In->BindKey(EKeys::Three, IE_Pressed, this, &AFCPencilCharacter::P3);
@@ -112,6 +115,7 @@ void AFCPencilCharacter::SetupPlayerInputComponent(UInputComponent* In)
 }
 
 void AFCPencilCharacter::ToggleDebug() { GFCDebugHitboxes = !GFCDebugHitboxes; }
+void AFCPencilCharacter::ToggleDebugText() { GFCDebugText = !GFCDebugText; }
 
 void AFCPencilCharacter::Dash()
 {
@@ -150,7 +154,7 @@ void AFCPencilCharacter::OnStruck(const FVector& KnockDir)
 	if (bInvulnerable) return;
 	HurtLeft = 0.25f;
 	Sprite->SetTint(FLinearColor(1.f, 0.15f, 0.15f, 1.f));
-	DrawDebugString(GetWorld(), GetActorLocation() + FVector(0, 0, 130.f), TEXT("HIT"), nullptr, FColor::Red, 1.f, true, 1.5f);
+	UFCHUDWidget::NotifyText(GetActorLocation() + FVector(0, 0, 130.f), TEXT("HIT"), FCUI::ColAccent, 0.8f);
 	LaunchCharacter(FVector(KnockDir.X >= 0.f ? 1.f : -1.f, 0.f, 0.f) * 450.f + FVector(0, 0, 150.f), true, true);
 	AddCameraShake(6.f, 0.15f);
 }
@@ -173,7 +177,7 @@ void AFCPencilCharacter::StartCut()
 	if (bDying) return;
 	bDying = true;
 	UE_LOG(LogTemp, Log, TEXT("FC: CUT! (take %d)"), TakeNumber);
-	if (GEngine) GEngine->AddOnScreenDebugMessage(1004, 0.8f, FColor::Red, TEXT("CUT!"), true, FVector2D(6.f, 6.f));
+	UFCHUDWidget::NotifyCut();
 	FFCSound::PlayOne2D(this, TEXT("cut_glitch"), 1.f, 1.f);
 	if (CutHandle.IsValid()) FTSTicker::GetCoreTicker().RemoveTicker(CutHandle);
 	float Left = 0.6f;
@@ -204,23 +208,32 @@ void AFCPencilCharacter::RestartTake()
 	bCamInit = false;
 	for (TActorIterator<AFCCat> It(GetWorld()); It; ++It) It->Destroy();
 	if (Boss.IsValid()) Boss->ResetBoss();
+	UFCHUDWidget::NotifyTake(TakeNumber);
 	UE_LOG(LogTemp, Log, TEXT("FC: Scene 1 - Take %d"), TakeNumber);
+}
+
+void AFCPencilCharacter::EnsureHUD()
+{
+	if (HUD) return;
+	APlayerController* PC = Cast<APlayerController>(GetController());
+	if (!PC) return;
+	HUD = CreateWidget<UFCHUDWidget>(PC, UFCHUDWidget::StaticClass());
+	if (!HUD) return;
+	HUD->SetPawn(this);
+	HUD->AddToViewport(10);
+	HUD->TakeWidget()->ForceVolatile(true);
+	UFCHUDWidget::NotifyTake(TakeNumber);
 }
 
 void AFCPencilCharacter::DrawHUD()
 {
-	if (!GEngine) return;
+	EnsureHUD();
+	if (!GEngine || !GFCDebugText) return;
 	FString Hearts;
 	for (int32 i = 0; i < MaxPlayerHP; ++i) Hearts += i < PlayerHP ? TEXT("#") : TEXT("-");
-	GEngine->AddOnScreenDebugMessage(1001, 0.f, FColor::White, FString::Printf(TEXT("Scene 1 · Take %d      HP %d/%d [%s]"), TakeNumber, PlayerHP, MaxPlayerHP, *Hearts), true, FVector2D(1.6f, 1.6f));
+	GEngine->AddOnScreenDebugMessage(1001, 0.f, FColor::White, FString::Printf(TEXT("Scene 1 - Take %d      HP %d/%d [%s]"), TakeNumber, PlayerHP, MaxPlayerHP, *Hearts), true, FVector2D(1.6f, 1.6f));
 	if (Boss.IsValid())
-	{
-		const int32 Cells = 30;
-		const int32 Fill = FMath::Clamp(FMath::CeilToInt(Cells * Boss->GetBossHP() / FMath::Max(1.f, Boss->MaxHP)), 0, Cells);
-		FString Bar;
-		for (int32 i = 0; i < Cells; ++i) Bar += i < Fill ? TEXT("|") : TEXT(".");
-		GEngine->AddOnScreenDebugMessage(1005, 0.f, FColor::Orange, FString::Printf(TEXT("NEKORMANCER [%s] %.0f/%.0f   %s"), *Bar, Boss->GetBossHP(), Boss->MaxHP, *Boss->GetPatternName()), true, FVector2D(1.4f, 1.4f));
-	}
+		GEngine->AddOnScreenDebugMessage(1005, 0.f, FColor::Orange, FString::Printf(TEXT("NEKORMANCER %.0f/%.0f   %s"), Boss->GetBossHP(), Boss->MaxHP, *Boss->GetPatternName()), true, FVector2D(1.4f, 1.4f));
 }
 
 void AFCPencilCharacter::AddCameraShake(float AmpCm, float Duration)
@@ -323,10 +336,10 @@ void AFCPencilCharacter::Tick(float DeltaTime)
 	SquashX = FMath::Clamp(SquashX, 0.3f, 2.f); SquashY = FMath::Clamp(SquashY, 0.3f, 2.f);
 	Sprite->SetScaleMul(FVector2D(SquashX, SquashY));
 
-	if (Weapon && GEngine)
+	if (Weapon && GEngine && GFCDebugText)
 	{
 		GEngine->AddOnScreenDebugMessage(1000, 0.f, FColor::Cyan, FString::Printf(
-			TEXT("[%d] %s   M %.1f kg  I %.3f kg m2  R %.2f m\nomega %.1f rad/s   tip speed %.1f m/s\nstate: %s   charge %.0f%%\nlast: %s\n%s\niframes %d   debug(H) %d\nKeys: A/D move, Space jump, Shift dash, LMB tap swing (down/up combo), LMB hold charge, RMB parry (window starts on press; watch weapon flash), 1-4 weapon, H hitboxes"),
+			TEXT("[%d] %s   M %.1f kg  I %.3f kg m2  R %.2f m\nomega %.1f rad/s   tip speed %.1f m/s\nstate: %s   charge %.0f%%\nlast: %s\n%s\niframes %d   debug(H) %d\nKeys: A/D move, Space jump, Shift dash, LMB tap swing (down/up combo), LMB hold charge, RMB parry (window starts on press; watch weapon flash), 1-4 weapon, H hitboxes, F2 toggles this text"),
 			PresetIdx + 1, *Weapon->PresetName, Weapon->Mass, Weapon->Inertia, Weapon->Reach,
 			Swing->GetOmega(), Swing->GetTipSpeed(), *Swing->GetStateText(), Swing->GetCharge() * 100.f, *Swing->GetLastHitText(), *Swing->GetPhaseText(), bInvulnerable ? 1 : 0, GFCDebugHitboxes ? 1 : 0));
 	}

@@ -10,6 +10,8 @@ class UTexture2D;
 class UFCSwingComponent;
 class AFCDotWeapon;
 class UFCWeaponEditorWidget;
+class UFCHUDWidget;
+class AFCNekormancerProp;
 
 /** Pencil placeholder character: 2.5D side-view movement (XZ plane), mouse-aimed facing, dot-weapon swings. */
 UCLASS()
@@ -28,6 +30,7 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Test") void TestSwingRelease();
 	UFUNCTION(BlueprintCallable, Category = "Test") int32 GetPlayerHP() const { return PlayerHP; }
 	UFUNCTION(BlueprintCallable, Category = "Test") int32 GetTakeNumber() const { return TakeNumber; }
+	AFCNekormancerProp* GetBoss() const { return Boss.Get(); }
 	/** Boss damage: false if ignored (i-frames, dash, dying). Loses HP, 0.8 s invulnerability + blink, knockback, hurt sound. */
 	bool TakeHit(int32 Damage, const FVector& KnockDir);
 	UPROPERTY(EditAnywhere, Category = "Health") int32 MaxPlayerHP = 5;
@@ -123,5 +126,8 @@ private:
 	UPROPERTY() TObjectPtr<UFCWeaponEditorWidget> EditorWidget;
 	void RestartTake();
 	void DrawHUD();
+	void EnsureHUD();
+	void ToggleDebugText();
+	UPROPERTY() TObjectPtr<UFCHUDWidget> HUD;
 	float ShakeAmp = 0.f, ShakeDur = 0.1f, ShakeLeft = 0.f;
 };

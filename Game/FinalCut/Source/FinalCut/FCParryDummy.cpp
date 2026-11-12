@@ -2,6 +2,8 @@
 #include "FCPencilCharacter.h"
 #include "FCSwingComponent.h"
 #include "FCSound.h"
+#include "FCHUDWidget.h"
+#include "FCUIStyle.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/TextRenderComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -76,7 +78,7 @@ void AFCParryDummy::Tick(float DeltaTime)
 		{
 			if (P) FaceSign = P->GetActorLocation().X >= GetActorLocation().X ? 1.f : -1.f;
 			SetPhase(EPhase::Telegraph);
-			DrawDebugString(GetWorld(), GetActorLocation() + FVector(0, 80.f, 260.f), TEXT("!"), nullptr, FColor::Red, TelegraphTime, false, 6.f);
+			UFCHUDWidget::NotifyText(GetActorLocation() + FVector(0, 0, 260.f), TEXT("!"), FCUI::ColAccent, FMath::Max(0.3f, TelegraphTime));
 		}
 		break;
 	case EPhase::Telegraph:
@@ -102,7 +104,6 @@ void AFCParryDummy::Tick(float DeltaTime)
 					if (P->Swing && P->Swing->IsParryWindowActive() && P->Swing->TryParry(this, Stagger))
 					{
 						++ParryCount; OnParried(Stagger);
-						DrawDebugString(GetWorld(), GetActorLocation() + FVector(0, 80.f, 220.f), TEXT("PARRY!"), nullptr, FColor::Cyan, 1.5f, false, 5.f);
 						UE_LOG(LogTemp, Log, TEXT("FC: PARRY! (count %d)"), ParryCount);
 					}
 					else
