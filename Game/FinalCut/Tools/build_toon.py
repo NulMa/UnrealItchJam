@@ -16,7 +16,7 @@ def sp(n, v, x, y):
 col = vp('Color', (1, 1, 1, 1), -900, -200)
 ld = vp('LightDir', (-0.4, 0.5, 0.75, 0), -900, 0)
 sh = sp('ShadowTone', 0.6, -900, 300)
-keep = sp('ColorKeep', 0.7, -900, 380)      # 1 = full original color, 0 = gray
+keep = sp('ColorKeep', 0.5, -900, 380)      # 1 = full original color, 0 = gray
 vc = MEL.create_material_expression(m, unreal.MaterialExpressionVertexColor, -900, 450)
 nrm = MEL.create_material_expression(m, unreal.MaterialExpressionVertexNormalWS, -900, 150)
 cu = MEL.create_material_expression(m, unreal.MaterialExpressionCustom, -500, 0)
