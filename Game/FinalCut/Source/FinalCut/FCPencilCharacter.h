@@ -152,8 +152,11 @@ private:
 	bool bCamInit = false;
 	float LastDashTime = -100.f;
 	int32 PresetIdx = 0;
-	FVector CamBase = FVector(0.f, 2200.f, 190.f);
-	float CamDist = 2200.f, CamDistTarget = 2200.f;
+	FVector CamBase = FVector(0.f, 2400.f, 190.f);
+	float CamDist = 2400.f, CamDistTarget = 2400.f;
+	FVector4 SpotP = FVector4(0.5, 0.5, 0.16, 1), SpotB = FVector4(0.5, 0.5, 0.32, 0.35);
+	float SpotDark = 0.f;
+	void UpdateStageSpots(float Dt, const FVector& BossC, bool bBossAwake);
 	UPROPERTY() TObjectPtr<UTexture2D> TexIdle;
 	UPROPERTY() TObjectPtr<UTexture2D> TexRun;
 	UPROPERTY() TObjectPtr<UTexture2D> TexJump;
