@@ -46,7 +46,7 @@ void AFCGameMode::BeginPlay()
 		UTexture2D* White = LoadObject<UTexture2D>(nullptr, TEXT("/Engine/EngineResources/WhiteSquareTexture.WhiteSquareTexture"));
 		if (Plane && Mat)
 		{
-			AStaticMeshActor* BG = GetWorld()->SpawnActor<AStaticMeshActor>(FVector(Base.X + 6000.f, Base.Y + 600.f, FloorZ + 2500.f), FRotator(0.f, 0.f, -90.f), SP);
+			AStaticMeshActor* BG = GetWorld()->SpawnActor<AStaticMeshActor>(FVector(Base.X + 6000.f, Base.Y - 600.f, FloorZ + 2500.f), FRotator(0.f, 0.f, 90.f), SP);
 			UStaticMeshComponent* C = BG->GetStaticMeshComponent();
 			C->SetMobility(EComponentMobility::Movable);
 			C->SetStaticMesh(Plane);

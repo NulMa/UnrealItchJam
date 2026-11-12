@@ -6,3 +6,6 @@
 - 11/12 Tripo 잼 크레딧은 Studio(웹) 전용이고 API는 별도 종량제. Meshy Pro는 웹과 API가 크레딧을 공유한다.
 - 11/12 데스크톱 VS 2022가 17.1(MSVC 14.31)로 오래돼 있었다. UE 5.9 전에 `setup.exe update --passive`로 17.14 업데이트. 새 PC는 VS 버전부터 확인.
 - 11/12 UE 5.9 MCP: TopDown 템플릿 복사로 프로젝트 생성(공유 팩 LevelPrototyping·Characters는 Content/<마운트명>/에 넣어야 함). 에디터 실행 후 약 60초 뒤 8000 포트 응답(HTTP 405 = 정상). 세션 시작 때 에디터가 꺼져 있으면 /mcp로 재연결 필요.
+- 11/12 UE 5.9 사이드뷰: 카메라를 -Y에서 +Y로 보면 화면 오른쪽이 -X. +Y에서 -Y로 보게 둬야 X=오른쪽. 엔진 Plane(XY, 법선 +Z)을 화면용으로 세우려면 Roll +90.
+- 11/12 런타임에 Texture->GetSizeX()는 스트리밍된 밉 크기, 에디터 비동기 텍스처 컴파일 중엔 32×32 플레이스홀더. 스프라이트 크기 계산 전 FTextureCompilingManager::FinishCompilation + GetSurfaceWidth, 스프라이트는 NeverStream.
+- 11/12 TopDown 템플릿 맵은 월드 세팅 GameMode 오버라이드가 있어 프로젝트 GameMode가 무시됨 → 새 맵(Lvl_Spike) 생성.

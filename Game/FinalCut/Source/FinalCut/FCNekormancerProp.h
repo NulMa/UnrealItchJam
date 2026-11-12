@@ -32,7 +32,7 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Look") float BobAmp = 40.f;
 	UPROPERTY(EditAnywhere, Category = "Look") float BobSpeed = 2.f;
 	UPROPERTY(EditAnywhere, Category = "Look") float HandSpread = 800.f;
-	UPROPERTY(EditAnywhere, Category = "Look") float LineLength = 500.f;
+	UPROPERTY(EditAnywhere, Category = "Look") float LineLength = 150.f;
 
 	float TotalDamage = 0.f;
 

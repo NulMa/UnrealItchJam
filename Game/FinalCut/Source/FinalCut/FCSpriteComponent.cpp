@@ -4,13 +4,16 @@
 #include "Materials/MaterialInterface.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "UObject/ConstructorHelpers.h"
+#if WITH_EDITOR
+#include "TextureCompiler.h"
+#endif
 
 UFCSpriteComponent::UFCSpriteComponent()
 {
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> Plane(TEXT("/Engine/BasicShapes/Plane.Plane"));
 	if (Plane.Succeeded()) SetStaticMesh(Plane.Object);
 	// UE roll is clockwise from behind: -90 sends plane normal (+Z) to -Y and plane +Y to +Z.
-	SetRelativeRotation(FRotator(0.f, 0.f, -90.f));
+	SetRelativeRotation(FRotator(0.f, 0.f, 90.f));
 	SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	SetCastShadow(false);
 }
@@ -46,7 +49,11 @@ void UFCSpriteComponent::SetSprite(UTexture2D* Tex, int32 Frames, float FPS)
 	if (bSame) return;
 	MID->SetTextureParameterValue(TEXT("Tex"), Tex);
 	MID->SetScalarParameterValue(TEXT("Frames"), Frames);
-	SizeCm = FVector2D((Tex->GetSizeX() / Frames) * CmPerTexel, Tex->GetSizeY() * CmPerTexel);
+#if WITH_EDITOR
+	// Editor compiles textures asynchronously; until done the resource is a 32x32 placeholder.
+	FTextureCompilingManager::Get().FinishCompilation({ Tex });
+#endif
+	SizeCm = FVector2D((Tex->GetSurfaceWidth() / Frames) * CmPerTexel, Tex->GetSurfaceHeight() * CmPerTexel);  // full size, not streamed mip
 	ApplyScale();
 	ApplyLocation();
 }

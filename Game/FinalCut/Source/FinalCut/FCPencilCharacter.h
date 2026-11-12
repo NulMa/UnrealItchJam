@@ -28,7 +28,7 @@ public:
 	/** Set false if the source art faces left. */
 	UPROPERTY(EditAnywhere, Category = "Sprite") bool bSpriteFacesRight = true;
 	UPROPERTY(EditAnywhere, Category = "Camera") float CamDistMin = 800.f;
-	UPROPERTY(EditAnywhere, Category = "Camera") float CamDistMax = 4000.f;
+	UPROPERTY(EditAnywhere, Category = "Camera") float CamDistMax = 6000.f;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UFCSwingComponent> Swing;
 	UPROPERTY() TObjectPtr<AFCDotWeapon> Weapon;
 
@@ -59,7 +59,7 @@ private:
 	float LastDashTime = -100.f;
 	int32 PresetIdx = 0;
 	FVector CamBase = FVector(0.f, -1600.f, 150.f);
-	float CamDist = 1600.f, CamDistTarget = 1600.f;
+	float CamDist = 2600.f, CamDistTarget = 2600.f;
 	UPROPERTY() TObjectPtr<UTexture2D> TexIdle;
 	UPROPERTY() TObjectPtr<UTexture2D> TexRun;
 	UPROPERTY() TObjectPtr<UTexture2D> TexJump;

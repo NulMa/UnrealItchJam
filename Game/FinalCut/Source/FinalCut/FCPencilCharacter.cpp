@@ -44,7 +44,7 @@ AFCPencilCharacter::AFCPencilCharacter()
 	Camera->SetupAttachment(GetCapsuleComponent());
 	Camera->SetUsingAbsoluteRotation(true);
 	Camera->SetRelativeLocation(CamBase);
-	Camera->SetWorldRotation(FRotator(-5.f, 90.f, 0.f));
+	Camera->SetWorldRotation(FRotator(-5.f, -90.f, 0.f));
 	Camera->SetFieldOfView(50.f);
 	Camera->bUsePawnControlRotation = false;
 
@@ -128,7 +128,7 @@ void AFCPencilCharacter::Tick(float DeltaTime)
 		Shake = FVector(FMath::FRandRange(-A, A), 0.f, FMath::FRandRange(-A, A));
 	}
 	CamDist = FMath::FInterpTo(CamDist, CamDistTarget, FApp::GetDeltaTime(), 8.f);
-	CamBase.Y = -CamDist;
+	CamBase.Y = CamDist;
 	Camera->SetRelativeLocation(CamBase + Shake);
 	UpdateSprite();
 

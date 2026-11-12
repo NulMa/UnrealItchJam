@@ -61,7 +61,7 @@ void AFCNekormancerProp::BeginPlay()
 	HitBox->SetBoxExtent(FVector(S.X * 0.3f, 100.f, S.Y * 0.5f));
 	HitBox->SetRelativeLocation(FVector(0, 0, S.Y * 0.5f));
 	HandHeight = S.Y * 0.5f;
-	Body->SetAnchor(FVector(0, 30, 0));  // slightly behind hands/weapon
+	Body->SetAnchor(FVector(0, -30, 0));  // slightly behind hands/weapon (camera is at +Y)
 
 	// Black lines, unlit-ish: use default cube material tinted via simple scale only (colour from engine default).
 }
@@ -89,23 +89,23 @@ void AFCNekormancerProp::Tick(float DeltaTime)
 	// Hands and baits bob.
 	const float BobA = FMath::Sin(Time * BobSpeed) * BobAmp;
 	const float BobB = FMath::Sin(Time * BobSpeed + 1.7f) * BobAmp;
-	const FVector HA(-HandSpread, -60.f, HandHeight + BobA), HB(HandSpread, -60.f, HandHeight + BobB);
+	const FVector HA(-HandSpread, 60.f, HandHeight + BobA), HB(HandSpread, 60.f, HandHeight + BobB);
 	HandA->SetAnchor(HA);
 	HandB->SetAnchor(HB);
 	const float HandHalfH = HandA->GetSizeCm().Y * 0.5f;
 	const float BaitHalfH = BaitA->GetSizeCm().Y * 0.5f;
-	const float Drop = HandHalfH + LineLength + BaitHalfH;
-	const FVector PA = HA + FVector(30.f * FMath::Sin(Time * 3.f), -10.f, -Drop);
-	const FVector PB = HB + FVector(30.f * FMath::Sin(Time * 3.f + 1.f), -10.f, -Drop);
+	const float Drop = 100.f + LineLength + BaitHalfH;  // hand art sits mid-frame; ~100 cm below centre
+	const FVector PA = HA + FVector(30.f * FMath::Sin(Time * 3.f), 10.f, -Drop);
+	const FVector PB = HB + FVector(30.f * FMath::Sin(Time * 3.f + 1.f), 10.f, -Drop);
 	BaitA->SetAnchor(PA);
 	BaitB->SetAnchor(PB);
 
 	// Vertical lines from hand bottom to bait top (cube is 100 cm, 4 cm thick).
 	auto PlaceLine = [](UStaticMeshComponent* L, const FVector& Top, const FVector& Bot)
 	{
-		L->SetRelativeLocation((Top + Bot) * 0.5f + FVector(0, -5.f, 0));
+		L->SetRelativeLocation((Top + Bot) * 0.5f + FVector(0, 5.f, 0));
 		L->SetRelativeScale3D(FVector(0.04f, 0.04f, FMath::Abs(Top.Z - Bot.Z) / 100.f));
 	};
-	PlaceLine(LineA, HA - FVector(0, 0, HandHalfH), PA + FVector(0, 0, BaitHalfH));
-	PlaceLine(LineB, HB - FVector(0, 0, HandHalfH), PB + FVector(0, 0, BaitHalfH));
+	PlaceLine(LineA, HA - FVector(0, 0, 100.f), PA + FVector(0, 0, BaitHalfH));
+	PlaceLine(LineB, HB - FVector(0, 0, 100.f), PB + FVector(0, 0, BaitHalfH));
 }

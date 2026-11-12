@@ -18,7 +18,7 @@ AFCDummyTarget::AFCDummyTarget()
 	Label = CreateDefaultSubobject<UTextRenderComponent>(TEXT("Label"));
 	Label->SetupAttachment(RootComponent);
 	Label->SetRelativeLocation(FVector(0, 0, 120));
-	Label->SetRelativeRotation(FRotator(0, -90, 0));  // face the side-view camera (looking +Y)
+	Label->SetRelativeRotation(FRotator(0, 90, 0));  // face the side-view camera at +Y (looking -Y)
 	Label->SetHorizontalAlignment(EHTA_Center);
 	Label->SetWorldSize(28.f);
 	Label->SetTextRenderColor(FColor::Yellow);
