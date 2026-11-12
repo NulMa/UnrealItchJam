@@ -9,7 +9,8 @@ for a in eas.get_all_level_actors():
 def put(mesh, x, y, yaw=0.0, s=1.0, mat=SET, layer='L2', z=0.0, sx=None):
     m = unreal.load_asset('/Game/FinalCut/Props/Merged/%s/StaticMeshes/%s' % (mesh, mesh))
     a = eas.spawn_actor_from_object(m, unreal.Vector(x, y, z), unreal.Rotator(0, yaw, 0))
-    a.set_actor_scale3d(unreal.Vector(sx or s, s, s))
+    # Theatre 'flats': set pieces are flattened toward the camera (thin in Y) so they read as painted cut-outs, not 3D props
+    a.set_actor_scale3d(unreal.Vector(sx or s, s * FLAT, s))
     c = a.static_mesh_component
     for i in range(c.get_num_materials()): c.set_material(i, mat)
     c.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION)
@@ -17,6 +18,7 @@ def put(mesh, x, y, yaw=0.0, s=1.0, mat=SET, layer='L2', z=0.0, sx=None):
     a.set_folder_path('Dressing/Layer_' + layer)
     return a
 X0, X1 = -2200, 4200
+FLAT = 0.15
 # L0 = Hollow-Knight-style near layer: big black silhouettes right in front of the camera,
 # only their tops/edges enter the frame (bottom corners, hanging from the top); they slide past fast.
 for i, x in enumerate(range(X0 - 400, X1 + 400, 950)):

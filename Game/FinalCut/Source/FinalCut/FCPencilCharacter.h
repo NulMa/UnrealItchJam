@@ -31,6 +31,7 @@ public:
 	virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
 	virtual void Landed(const FHitResult& Hit) override;
 
+	UFUNCTION(BlueprintCallable, Category = "Test") FString GetSpotDebug() const;
 	UFUNCTION(BlueprintCallable, Category = "Test") void TestParryPress();
 	UFUNCTION(BlueprintCallable, Category = "Test") void TestSwingPress();
 	UFUNCTION(BlueprintCallable, Category = "Test") void TestSwingRelease();
@@ -156,6 +157,11 @@ private:
 	float CamDist = 6000.f, CamDistTarget = 6000.f;  // default framing = the old max zoom-out (user)
 	FVector4 SpotP = FVector4(0.5, 0.5, 0.16, 1), SpotB = FVector4(0.5, 0.5, 0.32, 0.35);
 	float SpotDark = 0.f;
+	FVector4 SrcP = FVector4(0.5, -0.5, 0, 0), SrcB = FVector4(0.5, -0.5, 0, 0);
+	int32 LampIdx = -1, PendingLamp = -1;
+	float LampFade = 0.f;
+	bool bBossSrcSet = false, bBossSrcAwake = false;
+	FVector BossSrcW = FVector::ZeroVector;
 	void UpdateStageSpots(float Dt, const FVector& BossC, bool bBossAwake);
 	UPROPERTY() TObjectPtr<UTexture2D> TexIdle;
 	UPROPERTY() TObjectPtr<UTexture2D> TexRun;

@@ -621,6 +621,12 @@ void AFCPencilCharacter::Tick(float DeltaTime)
 	}
 }
 
+FString AFCPencilCharacter::GetSpotDebug() const
+{
+	return FString::Printf(TEXT("PlayerSpot(%.3f,%.3f,%.3f,%.3f) PlayerSrc(%.3f,%.3f) BossSpot(%.3f,%.3f,%.3f,%.3f) BossSrc(%.3f,%.3f)"),
+		SpotP.X, SpotP.Y, SpotP.Z, SpotP.W, SrcP.X, SrcP.Y, SpotB.X, SpotB.Y, SpotB.Z, SpotB.W, SrcB.X, SrcB.Y);
+}
+
 void AFCPencilCharacter::UpdateStageSpots(float Dt, const FVector& BossC, bool bBossAwake)
 {
 	UWorld* W = GetWorld();
@@ -631,25 +637,44 @@ void AFCPencilCharacter::UpdateStageSpots(float Dt, const FVector& BossC, bool b
 	if (!MPC.IsValid()) return;
 	int32 SX = 0, SY = 0; PC->GetViewportSize(SX, SY);
 	if (SX <= 0 || SY <= 0) return;
-	auto Proj = [&](const FVector& L, float& U, float& V) {
-		FVector2D S;
-		if (PC->ProjectWorldLocationToScreen(L, S, false) && FMath::IsFinite(S.X) && FMath::IsFinite(S.Y)) { U = FMath::Clamp((float)S.X / SX, -0.2f, 1.2f); V = FMath::Clamp((float)S.Y / SY, -0.2f, 1.2f); return true; }
-		return false;
-	};
 	float U, V;
 	const float A = FMath::Clamp(Dt, 0.f, 1.f / 30.f);
-	const float ViewH = FMath::Max(2.f * FMath::Max(CamDist, 100.f) * FMath::Tan(FMath::DegreesToRadians(Camera ? Camera->FieldOfView : 50.f) * 0.5f) * (float)SY / (float)SX, 100.f);
 	const float K = FMath::Clamp(A * 6.f, 0.f, 1.f);
-	if (Proj(GetActorLocation() + FVector(0, 0, 60.f), U, V))
-		SpotP = SpotP + (FVector4(U, V, 220.f / ViewH, 1.f) - SpotP) * K;
-	if (Proj(BossC, U, V))
-		SpotB = SpotB + (FVector4(U, V, 700.f / ViewH, bBossAwake ? 1.f : 0.35f) - SpotB) * K;
+	auto ProjF = [&](const FVector& L, float& Uo, float& Vo) {
+		FVector2D S;
+		if (PC->ProjectWorldLocationToScreen(L, S, false) && FMath::IsFinite(S.X) && FMath::IsFinite(S.Y)) { Uo = FMath::Clamp((float)S.X / SX, -1.f, 2.f); Vo = FMath::Clamp((float)S.Y / SY, -1.f, 2.f); return true; }
+		return false;
+	};
+	// Player lamp: fixed batten lamps every 1100 cm (X -2200..4400), Z 1700; hysteresis + crossfade swap.
+	const FVector PLoc = GetActorLocation();
+	auto LampX = [](int32 i) { return -2200.f + 1100.f * i; };
+	if (LampIdx < 0) LampIdx = FMath::Clamp(FMath::RoundToInt((PLoc.X + 2200.f) / 1100.f), 0, 6);
+	int32 Want = PendingLamp >= 0 ? PendingLamp : LampIdx;
+	while (Want < 6 && PLoc.X > LampX(Want) + 550.f + 250.f) ++Want;
+	while (Want > 0 && PLoc.X < LampX(Want) - 550.f - 250.f) --Want;
+	PendingLamp = (Want != LampIdx) ? Want : -1;
+	if (PendingLamp >= 0)
+	{
+		LampFade = FMath::Max(0.f, LampFade - A / 0.15f);
+		if (LampFade <= 0.f) { LampIdx = PendingLamp; PendingLamp = -1; }
+	}
+	else LampFade = FMath::Min(1.f, LampFade + A / 0.25f);
+	if (ProjF(FVector(LampX(LampIdx), 0.f, 1700.f), U, V)) SrcP = FVector4(U, V, 0, 0);
+	if (ProjF(PLoc + FVector(0, 0, 60.f), U, V))
+		SpotP = SpotP + (FVector4(U, V, 0.30f, LampFade) - SpotP) * K;
+	SpotP.W = LampFade;
+	if (!bBossSrcSet || (bBossAwake && !bBossSrcAwake)) { BossSrcW = FVector(BossC.X, 0.f, 2100.f); bBossSrcSet = true; bBossSrcAwake = bBossAwake; }
+	if (ProjF(BossSrcW, U, V)) SrcB = FVector4(U, V, 0, 0);
+	if (ProjF(BossC, U, V))
+		SpotB = SpotB + (FVector4(U, V, 0.36f, bBossAwake ? 1.f : 0.35f) - SpotB) * K;
 	const float DarkT = Flow == EFCFlow::SceneSelect ? 0.f : (Flow == EFCFlow::Rehearsal ? 0.6f : 1.f);
 	SpotDark = FMath::FInterpTo(SpotDark, DarkT, A, 6.f);
 	UMaterialParameterCollectionInstance* I = W->GetParameterCollectionInstance(MPC.Get());
 	if (!I) return;
 	I->SetVectorParameterValue(TEXT("PlayerSpot"), FLinearColor(SpotP.X, SpotP.Y, SpotP.Z, SpotP.W));
 	I->SetVectorParameterValue(TEXT("BossSpot"), FLinearColor(SpotB.X, SpotB.Y, SpotB.Z, SpotB.W));
+	I->SetVectorParameterValue(TEXT("PlayerSrc"), FLinearColor(SrcP.X, SrcP.Y, 0.f, 0.f));
+	I->SetVectorParameterValue(TEXT("BossSrc"), FLinearColor(SrcB.X, SrcB.Y, 0.f, 0.f));
 	I->SetScalarParameterValue(TEXT("StageDark"), SpotDark);
 }
 

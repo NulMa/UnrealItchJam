@@ -5,7 +5,7 @@ import unreal
 
 CFG = dict(
     ink=(0.105, 0.078, 0.052, 1), paper=(0.42, 0.39, 0.33, 1),
-    width=1.76, boil=1.2, wobble_amp=1.0, wobble_freq=28.0, boil_fps=8.0, normal_sens=1.6, color_sens=2.5, saturation=0.20, contrast=0.6, lo=0.07, hi=0.50, figure_lum=0.45, paper_scale=3.0, crumple=0.22,
+    width=1.76, boil=1.2, wobble_amp=1.0, wobble_freq=28.0, boil_fps=8.0, normal_sens=1.6, color_sens=2.5, saturation=0.35, contrast=0.6, lo=0.07, hi=0.50, figure_lum=0.45, paper_scale=3.0, crumple=0.22,
     void_lum=0.03,          # non-stencil pixels darker than this become blank paper (backdrop/sky)
     tint=(1.0, 0.95, 0.82),  # old-paper yellow tint
 )
@@ -129,16 +129,20 @@ col = lerp(LO.xxx, HI.xxx, saturate(col)) * float3(TINT);     // squash into dar
 if (lum < VOID && d0 > 60000.0) col = Paper.rgb * (1.0 - 0.9*SDK);              // empty void = dim paper
 else if (lum < 0.015) col = float3(0.02, 0.018, 0.017);       // front-layer silhouettes stay black
 col *= clamp(grain, 0.6, 1.15);
-// --- stage lighting: dark house, spotlights on player and boss (positions from MPC_Stage) ---
+// --- stage lighting (side view): CONE beams from fixed lamps (Src) toward targets (Spot); no floor circles ---
 float2 asp = float2(aspect, 1);
-float dP = length((uv - SPP.xy)*asp), dB = length((uv - SPB.xy)*asp);
-float sP = SPP.w * (1.0 - smoothstep(SPP.z*0.65, SPP.z*1.15, dP));
-float sB = SPB.w * (1.0 - smoothstep(SPB.z*0.65, SPB.z*1.15, dB));
-// soft beams from above
-float bwP = SPP.z*lerp(0.25, 1.0, saturate(uv.y/max(SPP.y,0.01))), bwB = SPB.z*lerp(0.25, 1.0, saturate(uv.y/max(SPB.y,0.01)));
-float beam = max(step(uv.y, SPP.y)*(1.0-smoothstep(bwP*0.7, bwP, abs(uv.x-SPP.x)*aspect))*SPP.w, step(uv.y, SPB.y)*(1.0-smoothstep(bwB*0.7, bwB, abs(uv.x-SPB.x)*aspect))*SPB.w) * 0.22;
-float light = saturate(max(max(sP, sB), beam));
-col *= lerp(1.0 - 0.88*SDK, 1.18, light);
+float2 pP = uv*asp, sPv = SPS.xy*asp, tP = SPP.xy*asp;
+float2 dirP = tP - sPv; float lenP = max(length(dirP), 1e-3); dirP /= lenP;
+float2 vP = pP - sPv; float alP = dot(vP, dirP);
+float cP = dot(normalize(vP + 1e-5), dirP);
+float coneP = smoothstep(cos(SPP.z*1.15), cos(SPP.z*0.8), cP) * step(0.0, alP) * (1.0 - smoothstep(lenP*1.05, lenP*1.45, alP));
+float2 sBv = SBS.xy*asp, tB = SPB.xy*asp;
+float2 dirB = tB - sBv; float lenB = max(length(dirB), 1e-3); dirB /= lenB;
+float2 vB = pP - sBv; float alB = dot(vB, dirB);
+float cB = dot(normalize(vB + 1e-5), dirB);
+float coneB = smoothstep(cos(SPB.z*1.15), cos(SPB.z*0.8), cB) * step(0.0, alB) * (1.0 - smoothstep(lenB*1.05, lenB*1.45, alB));
+float light = saturate(max(coneP * SPP.w * lerp(1.0, 0.8, saturate(alP/lenP)), coneB * SPB.w * lerp(1.0, 0.8, saturate(alB/lenB))));
+col *= lerp(1.0 - 0.80*SDK, 1.15, light);
 col = lerp(col, Ink.rgb, ink * lerp(1.0 - 0.6*SDK, 1.0, light));
 // occlusion reveal: player (stencil 2) behind something -> draw its silhouette through the occluder
 if (ST.r > 1.5 && ST.r < 2.5 && M0.r > d0 + 5.0 && M0.r < 1.0e6) col = lerp(col, float3(0.92, 0.91, 0.88), 0.72);
@@ -150,7 +154,7 @@ mpc = unreal.load_asset('/Game/FinalCut/Materials/MPC_Stage')
 def cp(nm, y):
     e = MEL.create_material_expression(p, unreal.MaterialExpressionCollectionParameter, -900, y)
     e.set_editor_property('collection', mpc); e.set_editor_property('parameter_name', nm); return e
-spp = cp('PlayerSpot', 1900); spb = cp('BossSpot', 1960); sdk = cp('StageDark', 2020)
+spp = cp('PlayerSpot', 1900); spb = cp('BossSpot', 1960); sdk = cp('StageDark', 2020); sps = cp('PlayerSrc', 2080); sbs = cp('BossSrc', 2140)
 # --- sprite mask + player stencil: CustomDepth/CustomStencil sampled at center + 4 offsets via SceneTexture nodes ---
 mask_pins = []
 for i, (ox, oy) in enumerate([(0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)]):
@@ -175,7 +179,7 @@ for i, (ox, oy) in enumerate([(0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)]):
 c2 = MEL.create_material_expression(p, unreal.MaterialExpressionCustom, -450, 0)
 c2.set_editor_property('output_type', unreal.CustomMaterialOutputType.CMOT_FLOAT3)
 c2.set_editor_property('code', code)
-names = ['SPP','SPB','SDK','WP','ST','M0','M1','M2','M3','M4','UV', 'T', 'Ink', 'Paper', 'Wd', 'Bo', 'Sat', 'PS', 'Cr', 'Tex', 'Tex2', 'S0', 'SD', 'CS', 'WA', 'WF', 'FPSB', 'NS', 'WN', 'CSN']
+names = ['SPP','SPB','SDK','SPS','SBS','WP','ST','M0','M1','M2','M3','M4','UV', 'T', 'Ink', 'Paper', 'Wd', 'Bo', 'Sat', 'PS', 'Cr', 'Tex', 'Tex2', 'S0', 'SD', 'CS', 'WA', 'WF', 'FPSB', 'NS', 'WN', 'CSN']
 ins = []
 for n in names:
     ci = unreal.CustomInput(); ci.set_editor_property('input_name', n); ins.append(ci)
@@ -185,7 +189,7 @@ for a, b, pin in [(uv, 'UV', 'ViewportUV'), (tm, 'T', ''), (ink, 'Ink', ''), (pa
                   (s0, 'S0', 'Color'), (sd, 'SD', 'Color'), (cs, 'CS', 'Color'), (wa, 'WA', ''), (wf, 'WF', ''), (fb, 'FPSB', ''), (ns, 'NS', ''), (wn, 'WN', 'Color'), (csn, 'CSN', '')]:
     MEL.connect_material_expressions(a, pin, c2, b)
 MEL.connect_material_expressions(wpn, '', c2, 'WP')
-for nm, e in [('SPP', spp), ('SPB', spb), ('SDK', sdk)]:
+for nm, e in [('SPP', spp), ('SPB', spb), ('SDK', sdk), ('SPS', sps), ('SBS', sbs)]:
     MEL.connect_material_expressions(e, '', c2, nm)
 for nm, stx in mask_pins:
     MEL.connect_material_expressions(stx, 'Color', c2, nm)

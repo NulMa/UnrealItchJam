@@ -26,7 +26,7 @@ float3 base = VC.rgb * C.rgb;
 float l = dot(base, float3(0.299,0.587,0.114));
 base = lerp(l.xxx, base, K);
 float d = saturate(dot(normalize(N), normalize(LD.xyz))*0.5+0.5);
-float s = d < 0.45 ? Sh : (d < 0.75 ? lerp(Sh, 1, 0.55) : 1);
+float s = d < 0.5 ? Sh : 1.0;   // two flat tones only (no in-between band) -> less 'rendered 3D' look
 return base * s;''')
 ins = []
 for n in ['C', 'LD', 'N', 'Sh', 'K', 'VC']:
