@@ -27,6 +27,8 @@ private:
 	UStaticMeshComponent* MakePiece(const FVector& CamLocalCenter, const FVector2D& SizeXZ);
 
 	UPROPERTY() TObjectPtr<UCameraComponent> Cam;
+	float BaseZ = 0.f;
+	UPROPERTY(EditAnywhere, Category = "Stage") float VerticalParallax = 0.35f;  // 0 = glued to screen, 1 = fixed in world
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Pieces;
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Legs;
 	TArray<FVector> LegBase;

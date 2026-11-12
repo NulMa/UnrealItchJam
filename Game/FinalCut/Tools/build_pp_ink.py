@@ -4,8 +4,8 @@
 import unreal
 
 CFG = dict(
-    ink=(0.035, 0.03, 0.028, 1), paper=(0.42, 0.39, 0.33, 1),
-    width=2.2, boil=1.2, wobble_amp=1.8, wobble_freq=28.0, boil_fps=8.0, normal_sens=1.6, color_sens=2.5, saturation=0.10, contrast=0.6, lo=0.07, hi=0.50, figure_lum=0.45, paper_scale=3.0, crumple=0.22,
+    ink=(0.105, 0.078, 0.052, 1), paper=(0.42, 0.39, 0.33, 1),
+    width=1.76, boil=1.2, wobble_amp=1.0, wobble_freq=28.0, boil_fps=8.0, normal_sens=1.6, color_sens=2.5, saturation=0.20, contrast=0.6, lo=0.07, hi=0.50, figure_lum=0.45, paper_scale=3.0, crumple=0.22,
     void_lum=0.03,          # non-stencil pixels darker than this become blank paper (backdrop/sky)
     tint=(1.0, 0.95, 0.82),  # old-paper yellow tint
 )
@@ -63,9 +63,11 @@ float2 cell = uv*float2(aspect,1);
 float dn = floor(T*FPSB);
 float k = fmod(dn*2.0 + step(0.5, n.h(float2(dn, 3.1))), 5.0);   // 5 drawings, never the same twice in a row
 float sd = k*17.31 + 3.7;
-float sloppy = lerp(0.5, 1.5, n.h(float2(k, 9.7)));               // each drawing has its own care level
+float sloppy = lerp(0.75, 1.25, n.h(float2(k, 9.7)));               // each drawing has its own care level
 // world-anchored coordinates: the error sticks to the object, not the screen
-float2 wq = WP.xz / 30.0;
+float dz = max(SceneTextureLookup(uv, 1, false).r, 100.0);
+float zs = max(dz / 2400.0, 1.0);           // farther = larger world cells, so the error keeps a constant on-screen scale when zoomed out
+float2 wq = WP.xz / (30.0 * zs);
 // --- static paper (does not boil) ---
 float2 puv = cell*PS;
 float g1 = dot(Tex.SampleLevel(TexSampler, puv, 0).rgb, float3(0.3333,0.3333,0.3333));
@@ -74,7 +76,7 @@ float grain = (g1/0.93) * lerp(1.0, g2/0.86, Cr);
 float3 c0 = SceneTextureLookup(uv, 14, false).rgb;
 float d0 = SceneTextureLookup(uv, 1, false).r;
 // --- stroke 1 ---
-float region = lerp(0.3, 1.6, n.v(wq*0.08 + sd + 7.0));                       // loose vs tight areas
+float region = lerp(0.5, 1.2, n.v(wq*0.08 + sd + 7.0));                       // loose vs tight areas
 float2 oct = (float2(n.v(wq*0.25 + sd), n.v(wq*0.25 + sd + 31.7)) - 0.5) * 0.8
            + (float2(n.v(wq*0.75 + sd + 5.0), n.v(wq*0.75 + sd + 41.0)) - 0.5) * 1.2
            + (float2(n.v(wq*2.5 + sd + 9.0), n.v(wq*2.5 + sd + 77.0)) - 0.5) * 0.4;
@@ -82,10 +84,10 @@ float2 oct = (float2(n.v(wq*0.25 + sd), n.v(wq*0.25 + sd + 31.7)) - 0.5) * 0.8
 float gx = SceneTextureLookup(uv+float2(px.x*2,0),1,false).r - SceneTextureLookup(uv-float2(px.x*2,0),1,false).r;
 float gy = SceneTextureLookup(uv+float2(0,px.y*2),1,false).r - SceneTextureLookup(uv-float2(0,px.y*2),1,false).r;
 float2 tg = normalize(float2(-gy, gx) + 1e-5);
-float along = (n.v(wq*0.5 + sd + 60.0) - 0.5) * 2.5;
-float2 dsp1 = (oct * 2.0 + tg * along) * WA * region * sloppy;
+float along = (n.v(wq*0.5 + sd + 60.0) - 0.5) * 1.5;
+float2 dsp1 = (oct * 2.0 + tg * along) * WA * region * sloppy * pow(saturate(2400.0/dz), 0.5);   // less displacement on small (far) silhouettes
 float2 b1 = uv + dsp1*px;
-float w1 = Wd * lerp(0.6, 1.6, n.fbm(wq*1.2 + sd + 50.0));                 // pressure along the stroke
+float w1 = Wd * lerp(0.6, 1.6, n.fbm(wq*1.2 + sd + 50.0)) * pow(saturate(2400.0/dz), 0.3);                 // pressure along the stroke
 float a0 = SceneTextureLookup(b1,1,false).r;
 float aA = SceneTextureLookup(b1+float2(px.x*w1,0),1,false).r, aB = SceneTextureLookup(b1-float2(px.x*w1,0),1,false).r;
 float aC = SceneTextureLookup(b1+float2(0,px.y*w1),1,false).r, aD = SceneTextureLookup(b1-float2(0,px.y*w1),1,false).r;
@@ -109,7 +111,7 @@ float ink = max(saturate(e1) * gap1, interior);
 float spriteNear = step(min(min(M0.r, M1.r), min(min(M2.r, M3.r), M4.r)), 1.0e6);   // 1 near any sprite
 // --- stroke 2: re-traced only in some regions, with its own error ---
 float twice = smoothstep(0.5, 0.65, n.v(wq*0.3 + sd + 120.0));
-float2 dsp2 = ((float2(n.fbm(wq*0.9 + sd + 61.0), n.fbm(wq*0.9 + sd + 77.0)) - 0.5) * 2.0 + tg*1.5) * WA * 1.4 * sloppy;   // loose 2nd stroke 1-3 px off
+float2 dsp2 = ((float2(n.fbm(wq*0.9 + sd + 61.0), n.fbm(wq*0.9 + sd + 77.0)) - 0.5) * 2.0 + tg*1.0) * WA * 0.9 * sloppy;   // loose 2nd stroke 1-3 px off
 float2 b2 = uv + dsp2*px;
 float w2 = Wd * lerp(0.4, 1.1, n.fbm(wq*1.5 + sd + 140.0));
 float c00 = SceneTextureLookup(b2,1,false).r;

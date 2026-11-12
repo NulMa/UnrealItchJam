@@ -585,7 +585,7 @@ void AFCPencilCharacter::Tick(float DeltaTime)
 	const float FightX = FMath::Clamp((BossC.X - Loc.X) * 0.5f, -1400.f, 1400.f);
 	const float FightZ = FMath::Clamp((BossC.Z - Loc.Z) * 0.5f, 0.f, 350.f);
 	const FVector Target(Loc.X + (bFacingRight ? CamLookAhead : -CamLookAhead) * (1.f - CamBossBlend) + FightX * CamBossBlend,
-		Loc.Y + CamDist, Loc.Z + 120.f + FightZ * CamBossBlend);
+		Loc.Y + CamDist, Loc.Z + 120.f + CamDist * 0.11f + FightZ * CamBossBlend);   // lift with distance: ground line sits low in frame
 	DrawHUD();
 	if (InvulLeft > 0.f)
 	{
@@ -638,11 +638,12 @@ void AFCPencilCharacter::UpdateStageSpots(float Dt, const FVector& BossC, bool b
 	};
 	float U, V;
 	const float A = FMath::Clamp(Dt, 0.f, 1.f / 30.f);
+	const float ViewH = FMath::Max(2.f * FMath::Max(CamDist, 100.f) * FMath::Tan(FMath::DegreesToRadians(Camera ? Camera->FieldOfView : 50.f) * 0.5f) * (float)SY / (float)SX, 100.f);
 	const float K = FMath::Clamp(A * 6.f, 0.f, 1.f);
 	if (Proj(GetActorLocation() + FVector(0, 0, 60.f), U, V))
-		SpotP = SpotP + (FVector4(U, V, 0.16f, 1.f) - SpotP) * K;
+		SpotP = SpotP + (FVector4(U, V, 220.f / ViewH, 1.f) - SpotP) * K;
 	if (Proj(BossC, U, V))
-		SpotB = SpotB + (FVector4(U, V, 0.32f * 2400.f / FMath::Max(CamDist, 100.f), bBossAwake ? 1.f : 0.35f) - SpotB) * K;
+		SpotB = SpotB + (FVector4(U, V, 700.f / ViewH, bBossAwake ? 1.f : 0.35f) - SpotB) * K;
 	const float DarkT = Flow == EFCFlow::SceneSelect ? 0.f : (Flow == EFCFlow::Rehearsal ? 0.6f : 1.f);
 	SpotDark = FMath::FInterpTo(SpotDark, DarkT, A, 6.f);
 	UMaterialParameterCollectionInstance* I = W->GetParameterCollectionInstance(MPC.Get());

@@ -17,7 +17,10 @@ void AFCStageFrame::Init(UCameraComponent* InCamera)
 {
 	Cam = InCamera;
 	if (!Cam) return;
-	AttachToComponent(Cam, FAttachmentTransformRules::SnapToTargetNotIncludingScale);
+	// Not attached: the frame follows the camera horizontally but only partly vertically, so it parallaxes like
+	// the nearest layer when the player jumps (instead of sticking to the screen like a HUD).
+	BaseZ = Cam->GetComponentLocation().Z;
+	SetActorLocationAndRotation(Cam->GetComponentLocation(), Cam->GetComponentRotation());
 	Rebuild();
 }
 
@@ -84,6 +87,13 @@ void AFCStageFrame::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
 	if (!Cam) return;
+	{
+		const FVector CL = Cam->GetComponentLocation();
+		// baseline slowly catches up with the camera: only quick vertical moves (jumps) produce the parallax lag
+		BaseZ = FMath::FInterpTo(BaseZ, CL.Z, FMath::Clamp(DeltaTime, 0.f, 1.f / 30.f), 1.5f);
+		const float Z = CL.Z - (CL.Z - BaseZ) * VerticalParallax;
+		if (FMath::IsFinite(Z)) SetActorLocationAndRotation(FVector(CL.X, CL.Y, Z), Cam->GetComponentRotation());
+	}
 	FVector2D VP(0, 0);
 	if (GEngine && GEngine->GameViewport) GEngine->GameViewport->GetViewportSize(VP);
 	const float Aspect = (VP.X > 1.f && VP.Y > 1.f) ? VP.X / VP.Y : 16.f / 9.f;

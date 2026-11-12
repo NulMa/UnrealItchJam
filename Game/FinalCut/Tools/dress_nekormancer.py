@@ -24,8 +24,6 @@ for i, x in enumerate(range(X0 - 400, X1 + 400, 950)):
     s0 = {'SM_bare_thorn_bush': 3.2, 'SM_dead_tree': 1.1, 'SM_wrought_iron_cemetery_fence': 1.6, 'SM_twisted_dead_oak': 0.8}[pick]
     z0 = {'SM_bare_thorn_bush': -230, 'SM_dead_tree': -380, 'SM_wrought_iron_cemetery_fence': -150, 'SM_twisted_dead_oak': -500}[pick]
     put(pick, x + random.uniform(-150, 150), random.uniform(1500, 1700), random.uniform(-30, 30), s0, FG, 'L0', z=z0)
-for x in range(X0, X1 + 400, 1400):   # top edge: hanging cobwebs/bats very near camera
-    put(random.choice(['SM_porch_cobweb_drape', 'SM_paper_bat_string']), x + random.uniform(-200, 200), 1550, 0, 2.6, FG, 'L0', z=470)
 # L1 near-mid, behind play plane
 for x in range(X0, X1, 220):
     pick = random.choice(['SM_carved_headstone'] * 3 + ['SM_weeping_stone_angel', 'SM_cemetery_lantern_post', 'SM_bubbling_tripod_cauldron', 'SM_arched_black_cat', 'SM_bare_thorn_bush'])
@@ -62,4 +60,16 @@ apron.set_actor_scale3d(unreal.Vector(220, 18, 10))           # 22000 x 1800 x 1
 apron.static_mesh_component.set_material(0, FG)
 apron.static_mesh_component.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION)
 apron.set_folder_path('Dressing/Layer_L0')
+unreal.get_editor_subsystem(unreal.LevelEditorSubsystem).save_current_level()
+
+# --- upper stage ("flies"): curtain borders, battens with lamps, rigging — fills the top of the wide default framing ---
+for x in range(X0 - 600, X1 + 600, 560):
+    put('SM_proscenium_curtain_bay', x, -500, 0, 1.4, DARK, 'L2', z=1250)            # first border
+    put('SM_proscenium_curtain_bay', x + 280, -2300, 0, 1.6, DARK, 'L3', z=1550)     # second border, further back
+for x in range(X0, X1, 1100):
+    put('SM_scaffolding_section', x, -2600, 0, 1.4, DARK, 'L3', z=1900)               # catwalk truss
+    put('SM_floodlight_mast', x + 500, -900, 180, 0.25, SET, 'L2', z=1700)            # hanging lamps (upside-down mast heads)
+# tall back wall so nothing reads as empty sky
+for x in range(X0 - 600, X1 + 600, 560):
+    put('SM_proscenium_curtain_bay', x, -5200, 0, 3.0, DARK, 'L3', z=0)
 unreal.get_editor_subsystem(unreal.LevelEditorSubsystem).save_current_level()
