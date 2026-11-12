@@ -13,4 +13,8 @@ public:
 	UPROPERTY() int32 BestTakeScene1 = 0;   // 0 = not cleared yet
 	UPROPERTY() bool bRehearsalDone = false;
 	UPROPERTY() bool bHasNekoCore = false;
+	/** Player weapon design (survives level changes): editor art rows + name; empty = default preset. */
+	UPROPERTY() TArray<FString> WeaponArt;
+	UPROPERTY() FString WeaponName;
+	UPROPERTY() int32 WeaponPresetIdx = 0;
 };

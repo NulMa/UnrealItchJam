@@ -38,6 +38,15 @@ public:
 	static void NotifyDamage(const FVector& WorldPos, float Amount, int32 Stage);
 	static void NotifyText(const FVector& WorldPos, const FString& Text, const FLinearColor& Col, float Life = 0.9f);
 
+	// --- Map transition (real time, unaffected by pause / time dilation) ---
+	/** Iris closes onto the player (IrisTime, ease-in), then a clapperboard slate snaps shut (SlateTime). IsTransitionOutDone() turns true afterwards; the screen then stays black + slate. */
+	static void NotifyTransitionOut(const FString& SceneLine, const FString& TakeLine, const FString& SubLine = FString(), float IrisTime = 0.6f, float SlateTime = 0.5f);
+	/** Starts fully black, iris opens from the player (IrisTime). If no HUD exists yet it is picked up when the HUD is created. */
+	static void NotifyTransitionIn(float IrisTime = 0.6f);
+	/** "None" / "Out" / "Slate" / "In". */
+	static FString TransitionStateName();
+	static bool IsTransitionOutDone();
+
 private:
 	struct FPop
 	{
@@ -67,6 +76,16 @@ private:
 	int32 TakeShown = 1;
 	FString BannerText;
 	double TitleStart = -1000.0; FString TitleText, TitleSub; float TitleScaleIn = 0.15f, TitleHold = 1.2f;  // [StageShow]
+
+	// Map transition. TransStart < 0 with state In = "begin at the next paint" (so level-load hitches do not eat the iris).
+	enum class ETrans : uint8 { None, Out, Slate, In };
+	mutable ETrans TransState = ETrans::None;
+	mutable double TransStart = 0.0;
+	float TransIris = 0.6f, TransSlate = 0.5f;
+	mutable bool bTransSlateSfx = false, bTransOutDone = false;
+	FString TransL1, TransL2, TransL3;
+	mutable FVector2f TransCenter = FVector2f(-1.f, -1.f);
+	void AdvanceTransition(double Now) const;
 
 	// Paint-time tracking
 	mutable int32 LastHP = -1;

@@ -16,6 +16,8 @@
 #include "FCParryDummy.h"
 #include "FCProgressSave.h"
 #include "FCStageShow.h"
+#include "FCLevelFlow.h"
+#include "GameFramework/GameModeBase.h"
 #include "EngineUtils.h"
 #include "Materials/MaterialParameterCollection.h"
 #include "Materials/MaterialParameterCollectionInstance.h"
@@ -93,6 +95,31 @@ void AFCPencilCharacter::BeginPlay()
 	SelectPreset(0);
 	LoadProgress();
 	Sprite->EnableRim(1.08f, FLinearColor(0.f, 0.f, 0.f, 1.f));
+
+	// ---- Map awareness: Lvl_Rehearsal = title + tutorial; Lvl_Spike = Scene 1 arena ----
+	{
+		const AGameModeBase* GM = GetWorld() ? GetWorld()->GetAuthGameMode() : nullptr;
+		const FString Opts = GM ? GM->OptionsString : FString();
+		const bool bFromReh = UGameplayStatics::HasOption(Opts, FCLevelFlow::OptFromRehearsal());
+		const bool bNoTitle = UGameplayStatics::HasOption(Opts, FCLevelFlow::OptNoTitle());
+		// Stage map entered from the rehearsal map (or a finished rehearsal while the rehearsal map exists): no title, no tutorial.
+		// Lvl_Spike opened directly with nothing else to go on keeps the old combined behaviour (title + rehearsal here).
+		if (FCLevelFlow::IsStageMap(this) && (bFromReh || (bRehearsalEverDone && FCLevelFlow::RehearsalMapExists())))
+		{
+			Menu = EFCMenu::None;
+			Flow = EFCFlow::Scene1;          // blocks rehearsal logic until EnterScene1 runs on the first tick (boss/stage show exist by then)
+			bDirectArenaPending = true;
+		}
+		else if (bNoTitle) Menu = EFCMenu::None;
+		UE_LOG(LogTemp, Log, TEXT("FC: map %s opts '%s' -> %s"), *FCLevelFlow::CurrentMapName(this), *Opts, bDirectArenaPending ? TEXT("direct arena") : (Menu == EFCMenu::None ? TEXT("no title") : TEXT("title")));
+	}
+	if (FCLevelFlow::bTransitionInPending)
+	{
+		FCLevelFlow::bTransitionInPending = false;
+		bTransInBlock = true; TransInBlockEnd = FPlatformTime::Seconds() + 3.0;
+		EnsureHUD();
+		UFCHUDWidget::NotifyTransitionIn();  // starts black; if the HUD does not exist yet it is picked up by the HUD's Initialize
+	}
 }
 
 void AFCPencilCharacter::SelectPreset(int32 Index)
@@ -101,6 +128,7 @@ void AFCPencilCharacter::SelectPreset(int32 Index)
 	PresetIdx = Index;
 	Weapon->BuildPreset(Index);
 	Swing->ResetToRest();
+	if (bProgressLoaded) SaveProgress();
 }
 
 void AFCPencilCharacter::SetupPlayerInputComponent(UInputComponent* In)
@@ -392,7 +420,12 @@ void AFCPencilCharacter::ResetToRehearsal()
 void AFCPencilCharacter::ChooseSceneSelect(int32 Choice)
 {
 	if (Flow != EFCFlow::SceneSelect) return;
-	if (Choice == 0) ResetToRehearsal();
+	if (Choice == 0)
+	{
+		if (FCLevelFlow::IsStageMap(this) && FCLevelFlow::RehearsalMapExists() && !bMapTrans)
+			BeginMapTransition(FCLevelFlow::RehearsalMapPath(), FString::Printf(TEXT("%s=1"), FCLevelFlow::OptNoTitle()), TEXT("SCENE 0"), TEXT("REHEARSAL"));
+		else ResetToRehearsal();
+	}
 	else if (Choice == 1) { TakeNumber = 1; EnterScene1(); }
 }
 
@@ -439,7 +472,16 @@ void AFCPencilCharacter::LoadProgress()
 {
 	if (UGameplayStatics::DoesSaveGameExist(UFCProgressSave::SlotName(), 0))
 		if (UFCProgressSave* S = Cast<UFCProgressSave>(UGameplayStatics::LoadGameFromSlot(UFCProgressSave::SlotName(), 0)))
-		{ BestTake = S->BestTakeScene1; bRehearsalEverDone = S->bRehearsalDone; bHasNekoCore = S->bHasNekoCore; }
+		{
+			BestTake = S->BestTakeScene1; bRehearsalEverDone = S->bRehearsalDone; bHasNekoCore = S->bHasNekoCore;
+			if (Weapon && S->WeaponArt.Num() > 0)
+			{
+				PresetIdx = FMath::Max(0, S->WeaponPresetIdx);
+				Weapon->BuildFromArt(S->WeaponArt, S->WeaponName);  // restore the weapon design (not via ApplyWeaponArt: no rehearsal side effects)
+				if (Swing) Swing->ResetToRest();
+			}
+		}
+	bProgressLoaded = true;
 }
 
 void AFCPencilCharacter::SaveProgress()
@@ -447,13 +489,76 @@ void AFCPencilCharacter::SaveProgress()
 	if (UFCProgressSave* S = Cast<UFCProgressSave>(UGameplayStatics::CreateSaveGameObject(UFCProgressSave::StaticClass())))
 	{
 		S->BestTakeScene1 = BestTake; S->bRehearsalDone = bRehearsalEverDone; S->bHasNekoCore = bHasNekoCore;
+		if (Weapon && Weapon->Art.Num() > 0) { S->WeaponArt = Weapon->Art; S->WeaponName = Weapon->PresetName; S->WeaponPresetIdx = PresetIdx; }
 		UGameplayStatics::SaveGameToSlot(S, UFCProgressSave::SlotName(), 0);
 	}
+}
+
+// ------------------------------------------------------------------ map awareness / transition
+FString AFCPencilCharacter::GetCurrentMapName() const { return FCLevelFlow::CurrentMapName(this); }
+
+FString AFCPencilCharacter::GetTransitionState() const
+{
+	const FString S = UFCHUDWidget::TransitionStateName();
+	if (S == TEXT("None") && bMapTrans) return TEXT("Out");  // pending without a visible HUD
+	return S;
+}
+
+void AFCPencilCharacter::BeginStageTransition()
+{
+	if (bMapTrans || bEditorOpen || bMenuPaused || !FCLevelFlow::IsRehearsalMap(this) || !FCLevelFlow::StageMapExists()) return;
+	RDone[5] = true; bRehearsalEverDone = true;  // saved by BeginMapTransition
+	BeginMapTransition(FCLevelFlow::StageMapPath(), FString::Printf(TEXT("%s=1"), FCLevelFlow::OptFromRehearsal()),
+		TEXT("SCENE 1"), FString::Printf(TEXT("TAKE %d"), TakeNumber));
+}
+
+void AFCPencilCharacter::BeginMapTransition(const FString& MapPath, const FString& Options, const FString& SceneLine, const FString& TakeLine)
+{
+	if (bMapTrans || MapPath.IsEmpty()) return;
+	bMapTrans = true;
+	MapTransStart = FPlatformTime::Seconds();
+	MapTransPath = MapPath; MapTransOpts = Options;
+	bLeftHeld = bRightHeld = bJumpHeld = false;
+	if (Swing) Swing->LeftReleased();
+	SaveProgress();
+	EnsureHUD();
+	UFCHUDWidget::NotifyTransitionOut(SceneLine, TakeLine, MapPath == FCLevelFlow::StageMapPath() ? TEXT("NEKORMANCER") : TEXT("BACKSTAGE"));
+	UE_LOG(LogTemp, Log, TEXT("FC: map transition -> %s?%s"), *MapPath, *Options);
+}
+
+void AFCPencilCharacter::TickMapTransition()
+{
+	const double Now = FPlatformTime::Seconds();
+	if (bDirectArenaPending)
+	{
+		FindBoss();
+		if (Boss.IsValid()) { bDirectArenaPending = false; EnterScene1(); }  // boss + stage show are spawned by the game mode's BeginPlay, so wait for the first tick
+	}
+	if (bTransInBlock && (Now >= TransInBlockEnd || (TransInBlockEnd - Now < 2.7 && UFCHUDWidget::TransitionStateName() == TEXT("None"))))
+		bTransInBlock = false;
+	if (!bMapTrans || MapTransPath.IsEmpty()) return;
+	const double Age = Now - MapTransStart;
+	// With a HUD: wait for the iris + slate to finish (hard cap 2.5 s in case painting stalls). Without one: go now.
+	const bool bHud = UFCHUDWidget::Get() != nullptr;
+	if (bHud && !UFCHUDWidget::IsTransitionOutDone() && Age < 2.5) return;
+	const FString Path = MapTransPath, Opts = MapTransOpts;
+	MapTransPath.Reset();  // guard: only ever open once (bMapTrans stays true until the level is gone)
+	FCLevelFlow::bTransitionInPending = true;
+	UGameplayStatics::SetGlobalTimeDilation(this, 1.f);
+	UGameplayStatics::OpenLevel(this, FName(*Path), true, Opts);
+}
+
+void AFCPencilCharacter::KeyBackspace()
+{
+	if (Flow != EFCFlow::Rehearsal || bMapTrans) return;
+	SkipRehearsal();
+	if (FCLevelFlow::IsRehearsalMap(this) && FCLevelFlow::StageMapExists()) BeginStageTransition();  // skipping the tutorial = straight to Scene 1
 }
 
 void AFCPencilCharacter::TickFlow(float RealDt)
 {
 	UWorld* W = GetWorld();
+	TickMapTransition();
 	if (!ParryDummyB.IsValid()) for (TActorIterator<AFCParryDummy> It(W); It; ++It) { ParryDummyB = *It; break; }
 	if (ParryDummyB.IsValid()) ParryDummyB->bAttackEnabled = Flow != EFCFlow::Rehearsal || RStep >= 3;
 	FindBoss();
@@ -475,7 +580,11 @@ void AFCPencilCharacter::TickFlow(float RealDt)
 				M->Velocity.X = FMath::Min(M->Velocity.X, 0.f);
 			}
 		}
-		else if (L.X > ArenaGateX) StartScene1();
+		else if (L.X > ArenaGateX)
+		{
+			if (FCLevelFlow::IsRehearsalMap(this) && FCLevelFlow::StageMapExists()) BeginStageTransition();  // guarded against re-entry
+			else StartScene1();
+		}
 	}
 	else if (bArenaLocked)
 	{
@@ -742,6 +851,7 @@ void AFCPencilCharacter::ApplyWeaponArt(const TArray<FString>& Rows, const FStri
 	Weapon->BuildFromArt(Rows, Name);
 	if (Swing) Swing->ResetToRest();
 	CompleteStep(4);
+	if (bProgressLoaded) SaveProgress();  // weapon design survives level changes
 }
 
 float AFCPencilCharacter::GetWeaponMass() const { return Weapon ? Weapon->Mass : 0.f; }
@@ -861,7 +971,7 @@ void AFCPencilCharacter::PressStart()
 
 void AFCPencilCharacter::TogglePause()
 {
-	if (IsOnTitle() || bEditorOpen) return;
+	if (IsOnTitle() || bEditorOpen || bMapTrans) return;  // no pause mid-transition (the pawn would stop ticking and never open the level)
 	if (Menu == EFCMenu::None)
 	{
 		bLeftHeld = bRightHeld = bJumpHeld = false;
@@ -920,6 +1030,12 @@ void AFCPencilCharacter::MenuActivate(int32 I)
 		{
 			bMenuPaused = false;
 			UGameplayStatics::SetGamePaused(this, false);
+			if (!FCLevelFlow::IsRehearsalMap(this) && FCLevelFlow::RehearsalMapExists())
+			{
+				SaveProgress();
+				UGameplayStatics::OpenLevel(this, FName(FCLevelFlow::RehearsalMapPath()), true);  // no options: the rehearsal map shows its title screen
+				return;
+			}
 			ResetToRehearsal();
 			SetMenu(EFCMenu::Title);
 		}

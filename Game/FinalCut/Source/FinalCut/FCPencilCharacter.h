@@ -60,7 +60,15 @@ public:
 	bool IsCutChoiceReady() const { return bCutChoiceReady; }
 	int32 GetBestTake() const { return BestTake; }
 	bool IsRehearsalEverDone() const { return bRehearsalEverDone; }
-	bool IsInputBlocked() const { return Flow == EFCFlow::Cut || Flow == EFCFlow::SceneSelect || bShowLock || Menu != EFCMenu::None; }
+	bool IsInputBlocked() const { return Flow == EFCFlow::Cut || Flow == EFCFlow::SceneSelect || bShowLock || Menu != EFCMenu::None || bMapTrans || bTransInBlock; }
+
+	// ---------------- Map awareness / cinematic map transition (test hooks) ----------------
+	/** "None" / "Out" (iris closing) / "Slate" (clapperboard) / "In" (iris opening). Forwards to the HUD; "Out" if a transition is pending without a HUD. */
+	UFUNCTION(BlueprintCallable, Category = "Flow") FString GetTransitionState() const;
+	/** Short level name without the PIE prefix, e.g. "Lvl_Spike" or "Lvl_Rehearsal". */
+	UFUNCTION(BlueprintCallable, Category = "Flow") FString GetCurrentMapName() const;
+	/** Iris-out + slate, then OpenLevel(Lvl_Spike?FromRehearsal=1). Rehearsal map only; no-op if a transition is already running. */
+	UFUNCTION(BlueprintCallable, Category = "Flow") void BeginStageTransition();
 
 	// ---------------- Title / pause (test hooks) ----------------
 	UFUNCTION(BlueprintCallable, Category = "Menu") bool IsOnTitle() const { return Menu == EFCMenu::Title || Menu == EFCMenu::TitleControls; }
@@ -197,7 +205,7 @@ private:
 	TWeakObjectPtr<class AFCNekormancerProp> Boss;
 	FTSTicker::FDelegateHandle CutHandle;
 	void StartCut();
-	void ToggleWeaponEditor() { if (Menu != EFCMenu::None) return; if (bEditorOpen) CloseWeaponEditor(); else OpenWeaponEditor(); }
+	void ToggleWeaponEditor() { if (Menu != EFCMenu::None || bMapTrans) return; if (bEditorOpen) CloseWeaponEditor(); else OpenWeaponEditor(); }
 	bool bEditorOpen = false;
 	UPROPERTY() TObjectPtr<UFCWeaponEditorWidget> EditorWidget;
 	void RestartTake();
@@ -219,6 +227,12 @@ private:
 	void TickFlow(float RealDt);
 	void CompleteStep(int32 I);
 	void StartScene1();
+	// Map transition
+	void BeginMapTransition(const FString& MapPath, const FString& Options, const FString& SceneLine, const FString& TakeLine);
+	void TickMapTransition();
+	bool bMapTrans = false, bTransInBlock = false, bDirectArenaPending = false, bProgressLoaded = false;
+	double MapTransStart = 0.0, TransInBlockEnd = 0.0;
+	FString MapTransPath, MapTransOpts;
 	void EnterScene1();
 	void ResetToRehearsal();
 	bool bHasNekoCore = false;
@@ -242,5 +256,5 @@ private:
 	int32 MenuSel = 0;
 	bool bMenuPaused = false;
 	UPROPERTY() TObjectPtr<UFCMenuWidget> MenuW;
-	void KeyBackspace() { if (Flow == EFCFlow::Rehearsal) SkipRehearsal(); }
+	void KeyBackspace();
 };

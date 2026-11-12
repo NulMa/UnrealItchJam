@@ -23,3 +23,7 @@
 - 11/13 'Restore Packages' 복원 창: taskkill /F로 에디터를 죽이면 Saved/Autosaves/PackageRestoreData.json이 남아 다음 실행이 막힘(자동화 불가). 해결: 자동 저장 끔(DefaultEditorPerProjectUserSettings.ini), 재시작은 Tools/ue_restart.sh [build]만 사용(정상 종료→빌드→복원 데이터 삭제→실행→MCP 대기, 대화상자 감지 시 Esc).
 - 11/13 전체 화면 검증은 PIE에서 콘솔 'HighResShot 1280x720' → Saved/Screenshots (에디터 레이아웃에 가린 뷰포트 캡처보다 정확, PP 포함). 가림 판정은 CustomDepth > SceneDepth(플레이어가 더 멂)일 때.
 - 11/13 구현 에이전트가 '빌드 성공'을 보고했지만 소스에 변경이 없던 사례 발생 → 에이전트 보고 후 반드시 grep으로 핵심 변경 존재를 확인하고 화면으로 검증.
+
+## 패키징: 문자열 경로로 불러오는 에셋은 쿡에서 빠진다 (11/13)
+- bCookMapsOnly + MapsToCook만 쓰면, 코드가 LoadObject("/Game/...")로 문자열 경로로 불러오는 폰트·사운드·스프라이트는 맵이 참조하지 않아 쿡되지 않는다. 에디터 PIE에서는 멀쩡하고 Shipping에서만 기본 폰트(Roboto)·무음으로 나온다.
+- 해결: DefaultGame.ini `+DirectoriesToAlwaysCook=(Path="/Game/...")`. 새 폴더를 문자열로 불러오면 여기 추가할 것. 패키지 스모크는 화면 캡처로 폰트까지 확인.

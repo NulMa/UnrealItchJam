@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Safe editor cycle for automation: graceful quit (save) -> optional build -> clear restore data -> launch -> wait for MCP.
-# Usage: Tools/ue_restart.sh [build]        (bash, from anywhere)
+# Usage: Tools/ue_restart.sh [build|package]   (bash, from anywhere; package = Shipping build via Tools/package.sh while the editor is closed)
 # Never leaves the editor stuck on the "Restore Packages" dialog.
 set -u
 PROJ="C:/Dev/UnrealItchJam/Game/FinalCut/FinalCut.uproject"
@@ -32,6 +32,9 @@ taskkill //IM LiveCodingConsole.exe //F >/dev/null 2>&1
 
 if [ "${1:-}" = "build" ]; then
   "/c/UE_5.9/Engine/Build/BatchFiles/Build.bat" FinalCutEditor Win64 Development -Project="$PROJ" -WaitMutex 2>&1 | grep -E "error|Result:" | head -20
+fi
+if [ "${1:-}" = "package" ]; then
+  bash "$GAME/Tools/package.sh"
 fi
 
 # remove crash-restore data so the "Restore Packages" dialog can never block startup

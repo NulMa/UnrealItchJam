@@ -18,6 +18,8 @@
 
 bool GFCDebugText = false;
 static TWeakObjectPtr<UFCHUDWidget> GHudInstance;
+static bool GTransInPending = false;
+static float GTransInIris = 0.6f;
 
 using namespace FCUI;
 
@@ -28,6 +30,54 @@ using FCUI::EaseIn;
 // ------------------------------------------------------------------ rehearsal / cut / scene-select cards
 namespace
 {
+// Ink-black full-screen cover with a circular hole of radius R at C (R <= 0: fully closed). Bands are spaced by angle so the rim stays smooth at the poles.
+void PaintIris(FPainter& P, const FVector2f& Sz, const FVector2f& C, float R)
+{
+	const FLinearColor Ink(ColLine.R, ColLine.G, ColLine.B, 1.f);
+	if (R <= 0.5f) { P.Box(0, 0, Sz.X, Sz.Y, Ink); return; }
+	const float Top = C.Y - R, Bot = C.Y + R;
+	if (Top > 0.f) P.Box(0, 0, Sz.X, Top, Ink);
+	if (Bot < Sz.Y) P.Box(0, Bot, Sz.X, Sz.Y - Bot, Ink);
+	const int32 N = 120;
+	for (int32 i = 0; i < N; ++i)
+	{
+		const float Y0 = C.Y - R * FMath::Cos(PI * i / N), Y1 = C.Y - R * FMath::Cos(PI * (i + 1) / N);
+		if (Y1 < 0.f || Y0 > Sz.Y) continue;
+		const float Dy = (Y0 + Y1) * 0.5f - C.Y;
+		const float Hw = FMath::Sqrt(FMath::Max(0.f, R * R - Dy * Dy));
+		const float Yt = FMath::Max(0.f, Y0), H = FMath::Min(Sz.Y, Y1 + 0.75f) - Yt;
+		if (H <= 0.f) continue;
+		if (C.X - Hw > 0.f) P.Box(0, Yt, FMath::Min(Sz.X, C.X - Hw), H, Ink);
+		if (C.X + Hw < Sz.X) P.Box(FMath::Max(0.f, C.X + Hw), Yt, Sz.X - FMath::Max(0.f, C.X + Hw), H, Ink);
+	}
+}
+
+// Clapperboard slate centred on screen. Sa = seconds since the slate started: the arm starts open and snaps shut at 0.16 s, then the board jolts.
+void PaintSlate(FPainter& P, const FGeometry& G, FSlateWindowElementList& Out, const FVector2f& Sz, float Sa, const FString& L1, const FString& L2, const FString& L3)
+{
+	const float BW = 520.f, BH = 300.f, ArmH = 54.f;
+	const float Pop = EaseOut(Sa / 0.12f);
+	const float Jolt = (Sa > 0.16f && Sa < 0.26f) ? (1.f - (Sa - 0.16f) / 0.10f) * 5.f * ((int32)(Sa * 120.f) % 2 ? 1.f : -1.f) : 0.f;
+	const float BX = (Sz.X - BW) * 0.5f + Jolt * 0.4f, BY = (Sz.Y - BH) * 0.5f + 30.f + Jolt + (1.f - Pop) * 40.f;
+	const float Open = 26.f * (1.f - EaseIn(Sa / 0.16f));
+	P.Box(BX + 8, BY + 10, BW, BH, WithA(FLinearColor::Black, 0.35f));
+	P.Box(BX, BY, BW, BH, ColBg);
+	P.Frame(BX, BY, BW, BH, 4.f, ColGrayDk);
+	P.Line(FVector2f(BX + 16, BY + 100), FVector2f(BX + BW - 16, BY + 100), ColGrayLt, 2.f);
+	P.Line(FVector2f(BX + 16, BY + 196), FVector2f(BX + BW - 16, BY + 196), ColGrayLt, 2.f);
+	P.Text(L1, Font(EFont::Title, 68, 0), FVector2f(BX + 28, BY + 12), ColLine, FVector2f(0.f, 0.f));
+	P.Text(L2, Font(EFont::Title, 68, 0), FVector2f(BX + 28, BY + 108), ColLine, FVector2f(0.f, 0.f));
+	P.Text(L3, Font(EFont::Body, 36, 0), FVector2f(BX + 28, BY + 218), ColGrayLt, FVector2f(0.f, 0.f));
+	const FSlateRenderTransform RT = FSlateRenderTransform(FQuat2D(FMath::DegreesToRadians(-Open)));
+	const FGeometry Arm = G.MakeChild(FVector2f(BW, ArmH), FSlateLayoutTransform(FVector2f(BX, BY - ArmH - 3.f)), RT, FVector2f(0.f, 1.f));
+	FPainter AP{ Arm, Out, P.Layer };
+	AP.Box(0, 0, BW, ArmH, ColLine);
+	const int32 Stripes = 8;
+	for (int32 s = 0; s < Stripes; s += 2) AP.Box(s * BW / Stripes, 0, BW / Stripes, ArmH, ColBg);
+	AP.Frame(0, 0, BW, ArmH, 3.f, ColGrayLt);
+	P.Layer = AP.Layer;
+}
+
 void DrawCheck(FPainter& P, float x, float y, float s, const FLinearColor& C)
 {
 	TArray<FVector2f> Pts; Pts.Add(FVector2f(x, y + s * 0.55f)); Pts.Add(FVector2f(x + s * 0.38f, y + s * 0.95f)); Pts.Add(FVector2f(x + s, y));
@@ -148,10 +198,64 @@ bool UFCHUDWidget::Initialize()
 	for (double& T : HPLostTime) T = -1000.0;
 	for (double& T : FrameLostTime) T = -1000.0;
 	GHudInstance = this;
+	if (GTransInPending) { GTransInPending = false; TransState = ETrans::In; TransStart = -1.0; TransIris = GTransInIris; }  // iris-open requested before the HUD existed
 	return bRes;
 }
 
 UFCHUDWidget* UFCHUDWidget::Get() { return GHudInstance.Get(); }
+
+void UFCHUDWidget::NotifyTransitionOut(const FString& SceneLine, const FString& TakeLine, const FString& SubLine, float IrisTime, float SlateTime)
+{
+	UFCHUDWidget* H = Get();
+	if (!H || H->TransState == ETrans::Out || H->TransState == ETrans::Slate) return;
+	H->TransL1 = SceneLine; H->TransL2 = TakeLine; H->TransL3 = SubLine;
+	H->TransIris = FMath::Max(0.05f, IrisTime); H->TransSlate = FMath::Max(0.05f, SlateTime);
+	H->TransState = ETrans::Out; H->TransStart = FPlatformTime::Seconds();
+	H->bTransOutDone = false; H->bTransSlateSfx = false; H->TransCenter = FVector2f(-1.f, -1.f);
+	FFCSound::PlayOne2D(H, TEXT("sfx_curtain"), 0.7f, 1.2f);
+}
+
+void UFCHUDWidget::NotifyTransitionIn(float IrisTime)
+{
+	if (UFCHUDWidget* H = Get())
+	{
+		H->TransIris = FMath::Max(0.05f, IrisTime);
+		H->TransState = ETrans::In; H->TransStart = -1.0; H->bTransOutDone = false; H->TransCenter = FVector2f(-1.f, -1.f);
+	}
+	else { GTransInPending = true; GTransInIris = IrisTime; }
+}
+
+FString UFCHUDWidget::TransitionStateName()
+{
+	UFCHUDWidget* H = Get();
+	if (!H) return TEXT("None");
+	H->AdvanceTransition(FPlatformTime::Seconds());
+	switch (H->TransState) { case ETrans::Out: return TEXT("Out"); case ETrans::Slate: return TEXT("Slate"); case ETrans::In: return TEXT("In"); default: return TEXT("None"); }
+}
+
+bool UFCHUDWidget::IsTransitionOutDone()
+{
+	UFCHUDWidget* H = Get();
+	if (!H) return true;
+	H->AdvanceTransition(FPlatformTime::Seconds());
+	return H->bTransOutDone;
+}
+
+void UFCHUDWidget::AdvanceTransition(double Now) const
+{
+	if (TransState == ETrans::In && TransStart < 0.0) TransStart = Now;  // begins at the first paint/poll after the level loaded
+	const double Age = Now - TransStart;
+	if (TransState == ETrans::In) { if (Age >= TransIris) TransState = ETrans::None; }
+	else if (TransState == ETrans::Out)
+	{
+		if (Age >= TransIris)
+		{
+			TransState = ETrans::Slate;
+			if (!bTransSlateSfx) { bTransSlateSfx = true; FFCSound::PlayOne2D(const_cast<UFCHUDWidget*>(this), TEXT("sfx_cards"), 1.f, 1.f); }
+		}
+	}
+	if (TransState == ETrans::Slate && Now - TransStart >= TransIris + TransSlate) bTransOutDone = true;
+}
 
 void UFCHUDWidget::NotifyTake(int32 Take)
 {
@@ -478,5 +582,33 @@ void UFCHUDWidget::PaintAll(const FGeometry& G, FSlateWindowElementList& Out, in
 		const bool bInk = ImpactFramesLeft >= 2;
 		P.Box(0, 0, Sz.X, Sz.Y, bInk ? WithA(ColLine, 0.85f) : WithA(ColBg, 0.6f));
 		--ImpactFramesLeft;
+	}
+
+	// ---- Map transition: ink iris onto the player, then a clapperboard slate (painted last: above everything) ----
+	AdvanceTransition(Now);
+	if (TransState != ETrans::None)
+	{
+		if (TransCenter.X < 0.f || TransState != ETrans::Slate)  // slate/closed: keep the last centre
+		{
+			FVector2f C(Sz.X * 0.5f, Sz.Y * 0.55f);
+			APlayerController* PC = GetOwningPlayer();
+			FVector2D VP(0.0, 0.0);
+			if (GEngine && GEngine->GameViewport) GEngine->GameViewport->GetViewportSize(VP);
+			FVector2D Scr;
+			if (Pl && PC && VP.X > 1.0 && VP.Y > 1.0 && PC->ProjectWorldLocationToScreen(Pl->GetActorLocation() + FVector(0, 0, 40.f), Scr, false)
+				&& FMath::IsFinite(Scr.X) && FMath::IsFinite(Scr.Y))
+				C = FVector2f((float)(Scr.X / VP.X) * Sz.X, (float)(Scr.Y / VP.Y) * Sz.Y);
+			TransCenter = C;
+		}
+		const FVector2f C = TransCenter;
+		const float Rmax = FMath::Sqrt(FMath::Max(FMath::Max(FMath::Square(C.X) + FMath::Square(C.Y), FMath::Square(Sz.X - C.X) + FMath::Square(C.Y)),
+			FMath::Max(FMath::Square(C.X) + FMath::Square(Sz.Y - C.Y), FMath::Square(Sz.X - C.X) + FMath::Square(Sz.Y - C.Y)))) + 4.f;
+		const float Age = (float)(Now - TransStart);
+		float R = 0.f;
+		if (TransState == ETrans::Out) R = Rmax * (1.f - EaseIn(Age / TransIris));       // closing: ease-in (slow start, snaps shut)
+		else if (TransState == ETrans::In) R = Rmax * EaseOut(Age / TransIris);          // opening: ease-out
+		PaintIris(P, Sz, C, R);
+		if (TransState == ETrans::Slate)
+			PaintSlate(P, G, Out, Sz, FMath::Max(0.f, Age - TransIris), TransL1, TransL2, TransL3);
 	}
 }
