@@ -5,7 +5,7 @@ import unreal
 
 CFG = dict(
     ink=(0.10, 0.085, 0.07, 1), paper=(0.90, 0.84, 0.69, 1),
-    width=2.2, boil=1.2, wobble_amp=4.0, wobble_freq=3.0, boil_fps=8.0, normal_sens=1.6, color_sens=2.5, saturation=0.65, paper_scale=3.0, crumple=0.22,
+    width=2.2, boil=1.2, wobble_amp=1.8, wobble_freq=28.0, boil_fps=8.0, normal_sens=1.6, color_sens=2.5, saturation=0.65, paper_scale=3.0, crumple=0.22,
     void_lum=0.03,          # non-stencil pixels darker than this become blank paper (backdrop/sky)
     tint=(1.0, 0.95, 0.82),  # old-paper yellow tint
 )
@@ -73,7 +73,7 @@ float d0 = SceneTextureLookup(uv, 1, false).r;
 float amp1 = WA * lerp(0.25, 1.7, n.v(cell*1.4 + sd + 7.0));                 // some spots shake more
 float2 dsp1 = (float2(n.fbm(cell*WF + sd), n.fbm(cell*WF + sd + 31.7)) - 0.5) * 2.0 * amp1;
 float2 b1 = uv + dsp1*px;
-float w1 = Wd * lerp(0.5, 1.8, n.fbm(cell*3.2 + sd + 50.0));                 // pressure along the stroke
+float w1 = Wd * lerp(0.6, 1.6, n.fbm(cell*14.0 + sd + 50.0));                 // pressure along the stroke
 float a0 = SceneTextureLookup(b1,1,false).r;
 float aA = SceneTextureLookup(b1+float2(px.x*w1,0),1,false).r, aB = SceneTextureLookup(b1-float2(px.x*w1,0),1,false).r;
 float aC = SceneTextureLookup(b1+float2(0,px.y*w1),1,false).r, aD = SceneTextureLookup(b1-float2(0,px.y*w1),1,false).r;

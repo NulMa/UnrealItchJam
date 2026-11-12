@@ -20,7 +20,7 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Stage") float DistanceCm = 450.f;
 	UPROPERTY(EditAnywhere, Category = "Stage") float ValanceFrac = 0.16f;
 	UPROPERTY(EditAnywhere, Category = "Stage") float LegFrac = 0.10f;
-	UPROPERTY(EditAnywhere, Category = "Stage") float SwayCm = 3.f;
+	UPROPERTY(EditAnywhere, Category = "Stage") float SwayCm = 0.f;  // off: any motion of the frame reads as "objects wobbling"
 
 private:
 	void Rebuild();
