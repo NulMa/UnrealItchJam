@@ -8,6 +8,7 @@ class UCameraComponent;
 class UFCSpriteComponent;
 class UTexture2D;
 class UFCSwingComponent;
+class UFCFxComponent;
 class AFCDotWeapon;
 class UFCWeaponEditorWidget;
 class UFCHUDWidget;
@@ -95,6 +96,13 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Camera") float CamDistMin = 800.f;
 	UPROPERTY(EditAnywhere, Category = "Camera") float CamDistMax = 6000.f;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UFCSwingComponent> Swing;
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UFCFxComponent> Fx;
+	/** Settings: halves debris / dust counts and disables impact frames. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Settings") bool bReducedEffects = false;
+	UFUNCTION(BlueprintCallable, Category = "Test") int32 GetActiveDebrisCount() const;
+	/** Hit debris burst (colour = struck column) + impact frame request. */
+	void SpawnHitDebris(const FVector& Pt, const FVector& Tangent, int32 Stage, const FLinearColor& Main);
+	void TriggerImpactFrame(const FVector& WorldPos);
 	UPROPERTY() TObjectPtr<AFCDotWeapon> Weapon;
 
 	UPROPERTY(EditAnywhere, Category = "Move") float DashSpeed = 2000.f;
@@ -138,6 +146,8 @@ private:
 	bool bLeftHeld = false, bRightHeld = false, bJumpHeld = false, bJumpCut = false, bJumpedSinceGround = false;
 	float JumpBufferLeft = 0.f, CoyoteLeft = 0.f, DashLeft = 0.f, DashDir = 1.f, SquashX = 1.f, SquashY = 1.f;
 	float FallSpeedMin = 0.f;
+	float DustTimer = 0.f;
+	double LastImpactFrameTime = -100.0;
 	FVector CamPos = FVector::ZeroVector;
 	bool bCamInit = false;
 	float LastDashTime = -100.f;

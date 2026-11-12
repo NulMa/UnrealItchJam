@@ -118,7 +118,7 @@ private:
 	float ThetaMin() const;
 	float LowEnd() const;
 	void Sweep(const TArray<FVector>& Prev, const TArray<FVector>& Cur);
-	void ApplyHit(AActor* T, float Dmg, float Impact, const FVector& Dir, const FVector& Pt = FVector::ZeroVector);
+	void ApplyHit(AActor* T, float Dmg, float Impact, const FVector& Dir, const FVector& Pt = FVector::ZeroVector, int32 ColIdx = -1);
 	void StartTimeFx(float StopTime, bool bSlowMo);
 	bool TimeFxTick(float RealDt);
 	void PlaceWeapon(float ThetaDeg) const;

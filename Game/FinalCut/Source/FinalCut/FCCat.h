@@ -38,7 +38,7 @@ public:
 private:
 	enum class EState : uint8 { Telegraph, Dash, Reflected };
 	EState State = EState::Telegraph;
-	bool bReflected = false, bHitPlayer = false, bFriendly = false;
+	bool bReflected = false, bHitPlayer = false, bFriendly = false, bSwatted = false;
 	float FriendlyDmg = 0.f; int32 FriendlyStage = 1;
 	TSet<TWeakObjectPtr<AActor>> FriendlyHit;
 	float StateT = 0.f, Age = 0.f, TelegraphTime = 0.7f;

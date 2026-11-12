@@ -191,7 +191,7 @@ void AFCNekormancerProp::ReceiveFCHit(float Damage, int32 Stage, const FVector& 
 	TotalDamage += Damage;
 	BossHP = FMath::Max(0.f, BossHP - Damage);
 	PunchVel -= PunchStrength * (Stage + 1.f);
-	FlashV = 1.f;
+	FlashV = 1.f; FlashRate = 1.f / (0.06f + 0.02f * FMath::Clamp(Stage, 0, 2));
 	if (!bPhase2 && BossHP <= MaxHP * 0.5f && BossHP > 0.f)
 	{
 		bPhase2 = true;
@@ -446,7 +446,7 @@ void AFCNekormancerProp::Tick(float DeltaTime)
 	Punch += PunchVel * DeltaTime;
 	if (!FMath::IsFinite(Punch) || !FMath::IsFinite(PunchVel)) { Punch = PunchVel = 0.f; }
 	Punch = FMath::Clamp(Punch, -0.5f, 0.5f);
-	FlashV = FMath::Max(0.f, FlashV - DeltaTime * 5.f);
+	FlashV = FMath::Max(0.f, FlashV - DeltaTime * FlashRate);
 	const float Side = 1.f;  // hands/baits/lines never mirror; only the body does
 	const float BodySide = bFlipped ? -1.f : 1.f;
 	const FVector2D BodyMul(1.f - Punch, 1.f + Punch);

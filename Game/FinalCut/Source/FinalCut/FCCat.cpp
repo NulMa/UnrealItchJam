@@ -68,15 +68,17 @@ void AFCCat::InitFriendly(const FVector& InSpawn, const FVector& InTarget, float
 
 void AFCCat::ReceiveFCHit(float Damage, int32 Stage, const FVector& HitDir)
 {
-	if (bFriendly || State == EState::Telegraph) return;
+	if (bFriendly || State == EState::Telegraph || bSwatted) return;
+	bSwatted = true; Sprite->SetFlash(1.f); SetLifeSpan(0.07f);
 	UFCHUDWidget::NotifyText(GetActorLocation() + FVector(0, 0, 150.f), TEXT("SWAT!"), FCUI::ColLine, 0.8f);
-	Destroy();
+
 }
 
 void AFCCat::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
 	DeltaTime = FMath::Clamp(FMath::IsFinite(DeltaTime) ? DeltaTime : 0.f, 0.f, 1.f / 30.f);
+	if (bSwatted) return;
 	Age += DeltaTime; StateT += DeltaTime;
 	AFCPencilCharacter* P = Cast<AFCPencilCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
 	if (bFriendly)

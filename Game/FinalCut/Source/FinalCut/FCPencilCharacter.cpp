@@ -1,4 +1,5 @@
 #include "FCPencilCharacter.h"
+#include "FCFxComponent.h"
 #include "FCSwingComponent.h"
 #include "FCSound.h"
 #include "FCDotWeapon.h"
@@ -71,6 +72,7 @@ AFCPencilCharacter::AFCPencilCharacter()
 	Camera->bUsePawnControlRotation = false;
 
 	Swing = CreateDefaultSubobject<UFCSwingComponent>(TEXT("Swing"));
+	Fx = CreateDefaultSubobject<UFCFxComponent>(TEXT("Fx"));
 }
 
 void AFCPencilCharacter::BeginPlay()
@@ -147,6 +149,7 @@ void AFCPencilCharacter::Landed(const FHitResult& Hit)
 	Super::Landed(Hit);
 	bJumpedSinceGround = false; bJumpCut = false;
 	Squash(1.25f, 0.8f);
+	if (Fx && -FallSpeedMin > 250.f) Fx->SpawnDust(GetActorLocation() - FVector(0, 0, GetCapsuleComponent()->GetScaledCapsuleHalfHeight() - 3.f), 0.f, bReducedEffects ? 2 : 3);
 	if (-FallSpeedMin > 600.f) FFCSound::Play2D(this, TEXT("land"), 5, FMath::Clamp(0.4f + 0.6f * (-FallSpeedMin - 600.f) / 1200.f, 0.4f, 1.f), 1.f);
 	FallSpeedMin = 0.f;
 }
@@ -328,6 +331,7 @@ void AFCPencilCharacter::OnTargetHit(AActor* Target, bool bSlam, float Dmg, int3
 
 void AFCPencilCharacter::OnParrySuccess(AActor* Dummy)
 {
+	TriggerImpactFrame(Dummy ? Dummy->GetActorLocation() + FVector(0, 0, 80.f) : GetActorLocation());
 	if (Flow == EFCFlow::Rehearsal && RStep == 3) CompleteStep(3);
 }
 
@@ -508,6 +512,12 @@ void AFCPencilCharacter::Tick(float DeltaTime)
 	UCharacterMovementComponent* M = GetCharacterMovement();
 	if (M->IsFalling()) FallSpeedMin = FMath::Min(FallSpeedMin, M->Velocity.Z); else FallSpeedMin = 0.f;
 	const float Move = IsInputBlocked() ? 0.f : (bRightHeld ? 1.f : 0.f) - (bLeftHeld ? 1.f : 0.f);
+	if (Fx && M->IsMovingOnGround() && FMath::Abs(M->Velocity.X) > 300.f)
+	{
+		DustTimer -= DeltaTime;
+		if (DustTimer <= 0.f) { DustTimer = 0.17f; Fx->SpawnDust(GetActorLocation() - FVector(0, 0, GetCapsuleComponent()->GetScaledCapsuleHalfHeight() - 3.f), FMath::Sign(M->Velocity.X), bReducedEffects ? 1 : 2); }
+	}
+	else DustTimer = 0.f;
 	TickFlow(FMath::Clamp(FMath::IsFinite(FApp::GetDeltaTime()) ? (float)FApp::GetDeltaTime() : 0.f, 0.f, 1.f / 30.f));
 
 	// Dash: fixed-duration horizontal burst, no gravity, i-frames.
@@ -696,4 +706,21 @@ FString AFCPencilCharacter::EditorGetStatsText()
 {
 	OpenWeaponEditor();
 	return EditorWidget ? EditorWidget->EditorGetStatsText() : FString();
+}
+
+// ---------------------------------------------------------------- juice: debris, dust, impact frame
+int32 AFCPencilCharacter::GetActiveDebrisCount() const { return Fx ? Fx->GetActiveDebrisCount() : 0; }
+
+void AFCPencilCharacter::SpawnHitDebris(const FVector& Pt, const FVector& Tangent, int32 Stage, const FLinearColor& Main)
+{
+	if (Fx) Fx->SpawnDebris(Pt, Tangent, Stage, Main, bReducedEffects);
+}
+
+void AFCPencilCharacter::TriggerImpactFrame(const FVector& WorldPos)
+{
+	if (bReducedEffects) return;
+	const double Now = FPlatformTime::Seconds();
+	if (Now - LastImpactFrameTime < 0.25) return;
+	LastImpactFrameTime = Now;
+	UFCHUDWidget::NotifyImpactFrame(WorldPos);
 }

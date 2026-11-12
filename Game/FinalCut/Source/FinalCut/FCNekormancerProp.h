@@ -83,7 +83,7 @@ private:
 	FVector BaitWorld(int32 I) const;
 
 	bool bDormant = true;
-	float Punch = 0.f, PunchVel = 0.f, FlashV = 0.f, Time = 0.f, HandHeight = 700.f;
+	float Punch = 0.f, PunchVel = 0.f, FlashV = 0.f, FlashRate = 5.f, Time = 0.f, HandHeight = 700.f;
 	float BossHP = 300.f;
 	bool bPhase2 = false;
 	EStep Step = EStep::Idle;

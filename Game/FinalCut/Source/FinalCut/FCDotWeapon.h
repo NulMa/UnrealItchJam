@@ -12,6 +12,7 @@ struct FFCColumn
 	float Mass = 0.f;                       // kg
 	FVector2D Pos = FVector2D::ZeroVector;  // mass-weighted centre, local (X,Z) in cm, relative to handle
 	float DistM = 0.f;                      // distance from handle in meters
+	int32 Val = 1;                          // heaviest cell value in the column (1 white, 2 gray, 3 black, 4 core)
 };
 
 /** Mass properties computed from a grid, without spawning. */
@@ -47,6 +48,8 @@ public:
 	static TArray<FString> PresetArt(int32 Index, FString& Name);
 	static const float CellMassTable[5];  // 0..4 = empty,white,gray,black,core (kg)
 	TArray<FString> Art;
+	/** Cell colour by value (0..4); used by the mesh and by hit debris. */
+	static FLinearColor CellColorOf(int32 V);
 
 	/** Handle at HandleWorld, weapon angle ThetaDeg (0 = horizontal forward, +90 = up). */
 	void SetPose(const FVector& HandleWorld, float ThetaDeg, bool bFacingRight);

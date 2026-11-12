@@ -172,6 +172,11 @@ void UFCHUDWidget::AddPop(const FPop& P)
 	PopNext = (PopNext + 1) % PopCount;
 }
 
+void UFCHUDWidget::NotifyImpactFrame(const FVector& WorldPos)
+{
+	if (UFCHUDWidget* H = Get()) { H->ImpactFramesLeft = 2; H->ImpactWorld = WorldPos; }
+}
+
 void UFCHUDWidget::NotifyParry(const FVector& WorldPos)
 {
 	if (UFCHUDWidget* H = Get())
@@ -432,4 +437,12 @@ void UFCHUDWidget::PaintAll(const FGeometry& G, FSlateWindowElementList& Out, in
 	}
 
 	if (Pl) PaintFlowCards(P, Sz, Pl, Now);
+
+	// ---- Impact frame: ink at 85% for one paint, then paper at 60% for the next ----
+	if (ImpactFramesLeft > 0)
+	{
+		const bool bInk = ImpactFramesLeft >= 2;
+		P.Box(0, 0, Sz.X, Sz.Y, bInk ? WithA(ColLine, 0.85f) : WithA(ColBg, 0.6f));
+		--ImpactFramesLeft;
+	}
 }

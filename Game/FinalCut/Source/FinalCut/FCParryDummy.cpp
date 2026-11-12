@@ -33,10 +33,9 @@ AFCParryDummy::AFCParryDummy()
 void AFCParryDummy::BeginPlay()
 {
 	Super::BeginPlay();
-	if (UMaterialInterface* M = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial")))
+	if (BodyMID)
 	{
-		MID = UMaterialInstanceDynamic::Create(M, this);
-		Body->SetMaterial(0, MID);
+		MID = BodyMID;
 		Arm->SetMaterial(0, MID);
 		SetColor(BaseCol);
 	}
@@ -44,7 +43,7 @@ void AFCParryDummy::BeginPlay()
 
 void AFCParryDummy::SetColor(const FLinearColor& C)
 {
-	if (MID) { MID->SetVectorParameterValue(TEXT("Color"), C); }
+	SetBodyColor(C);
 }
 
 FString AFCParryDummy::GetPhaseName() const

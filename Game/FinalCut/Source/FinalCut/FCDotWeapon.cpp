@@ -86,6 +86,9 @@ void AFCDotWeapon::BuildPreset(int32 Index)
 
 const float AFCDotWeapon::CellMassTable[5] = { 0.f, 2.f, 3.f, 3.5f, 1.5f };
 
+static const FLinearColor CellColor[] = { FLinearColor::Black, FLinearColor(0.88f, 0.85f, 0.78f), FLinearColor(0.55f, 0.53f, 0.50f), FLinearColor(0.12f, 0.11f, 0.10f), FLinearColor(0.95f, 0.45f, 0.12f) };
+FLinearColor AFCDotWeapon::CellColorOf(int32 V) { return CellColor[FMath::Clamp(V, 0, 4)]; }
+
 bool AFCDotWeapon::ComputeProps(const TArray<FString>& Rows, FFCWeaponProps& P)
 {
 	P = FFCWeaponProps();
@@ -118,6 +121,7 @@ bool AFCDotWeapon::ComputeProps(const TArray<FString>& Rows, FFCWeaponProps& P)
 	P.Reach = FMath::Sqrt(TipD2) / 100.f;
 
 	FVector2D MR = FVector2D::ZeroVector;
+	TMap<int32, int32> ColVal;
 	TMap<int32, FVector> Col;  // key = column index, value = (mass, m*x, m*z)
 	const float S = CellCm / 100.f;
 	P.CellCol.Init(INT32_MIN, H * MaxGrid);
@@ -133,13 +137,14 @@ bool AFCDotWeapon::ComputeProps(const TArray<FString>& Rows, FFCWeaponProps& P)
 			P.Inertia += m * ((p.SizeSquared() / 10000.f) + S * S / 6.f);
 			const int32 Key = FMath::RoundToInt(p.X / CellCm);
 			Col.FindOrAdd(Key) += FVector(m, m * p.X, m * p.Y);
+			{ int32& CV = ColVal.FindOrAdd(Key); if (CellMassTable[v] > CellMassTable[FMath::Clamp(CV, 0, 4)]) CV = v; }
 			P.CellCol[r * MaxGrid + c] = Key;
 		}
 	P.COM = P.Mass > 0.f ? MR / P.Mass / 100.f : FVector2D::ZeroVector;
 	Col.KeySort([](int32 A, int32 B) { return A < B; });
 	for (const TPair<int32, FVector>& KV : Col)
 	{
-		FFCColumn C; C.Mass = KV.Value.X; C.Pos = FVector2D(KV.Value.Y, KV.Value.Z) / KV.Value.X; C.DistM = C.Pos.Size() / 100.f;
+		FFCColumn C; C.Mass = KV.Value.X; C.Pos = FVector2D(KV.Value.Y, KV.Value.Z) / KV.Value.X; C.DistM = C.Pos.Size() / 100.f; C.Val = FMath::Max(1, ColVal.FindRef(KV.Key));
 		P.Columns.Add(C);
 		P.ColKeys.Add(KV.Key);
 	}
@@ -159,7 +164,6 @@ void AFCDotWeapon::BuildFromArt(const TArray<FString>& Rows, const FString& Name
 		if (r < 0 || r >= H || c < 0 || c >= MaxGrid || !Rows[r].IsValidIndex(c)) return 0;
 		switch (Rows[r][c]) { case 'w': return 1; case 'g': case 'H': return 2; case 'b': return 3; case 'k': return 4; default: return 0; }
 	};
-	static const FLinearColor CellColor[] = { FLinearColor::Black, FLinearColor(0.88f, 0.85f, 0.78f), FLinearColor(0.55f, 0.53f, 0.50f), FLinearColor(0.12f, 0.11f, 0.10f), FLinearColor(0.95f, 0.45f, 0.12f) };
 	auto CellPos = [&](int32 r, int32 c) { return FVector2D((c + 0.5f) * CellCm, (H - 1 - r + 0.5f) * CellCm); };
 
 	FFCWeaponProps P;

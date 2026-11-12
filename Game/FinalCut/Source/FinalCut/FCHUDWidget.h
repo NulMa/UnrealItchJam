@@ -30,6 +30,8 @@ public:
 	static void NotifyClearOverlays();
 	static void NotifyBanner(const FString& Text);
 	static void NotifyParry(const FVector& WorldPos);
+	/** 2-frame ink / paper inversion flash (large hits, parries). Caller rate-limits. */
+	static void NotifyImpactFrame(const FVector& WorldPos);
 	/** Pooled world-to-screen number: Stage 0 small / 1 medium / 2 large. */
 	static void NotifyDamage(const FVector& WorldPos, float Amount, int32 Stage);
 	static void NotifyText(const FVector& WorldPos, const FString& Text, const FLinearColor& Col, float Life = 0.9f);
@@ -58,6 +60,8 @@ private:
 	// Overlay timers (real seconds, FPlatformTime::Seconds). Negative = inactive.
 	double TakeStart = -1000.0, CutStart = -1000.0, WrapStart = -1000.0, BannerStart = -1000.0;
 	mutable bool bClapPlayed = false;
+	mutable int32 ImpactFramesLeft = 0;
+	FVector ImpactWorld = FVector::ZeroVector;
 	int32 TakeShown = 1;
 	FString BannerText;
 

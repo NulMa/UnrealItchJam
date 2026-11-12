@@ -357,7 +357,7 @@ void UFCSwingComponent::Step(float h)
 
 void UFCSwingComponent::Sweep(const TArray<FVector>& Prev, const TArray<FVector>& Cur)
 {
-	struct FCand { float Dmg = 0.f, Impact = 0.f; FVector Dir = FVector::ZeroVector, Pt = FVector::ZeroVector; };
+	struct FCand { int32 Col = -1; float Dmg = 0.f, Impact = 0.f; FVector Dir = FVector::ZeroVector, Pt = FVector::ZeroVector; };
 	TMap<AActor*, FCand> Best;
 	FCollisionQueryParams Q(SCENE_QUERY_STAT(FCSwing), false, GetOwner());
 	Q.AddIgnoredActor(Weapon);
@@ -378,17 +378,17 @@ void UFCSwingComponent::Sweep(const TArray<FVector>& Prev, const TArray<FVector>
 			AActor* T = Hit.GetActor();
 			if (!T || !Cast<IFCHittable>(T) || HitActors.Contains(T)) continue;
 			FCand& C = Best.FindOrAdd(T);
-			if (Impact > C.Impact) { C.Impact = Impact; C.Dmg = Dmg; C.Dir = (Cur[i] - Prev[i]).GetSafeNormal(); C.Pt = Hit.ImpactPoint.IsZero() ? Cur[i] : FVector(Hit.ImpactPoint); }
+			if (Impact > C.Impact) { C.Impact = Impact; C.Col = i; C.Dmg = Dmg; C.Dir = (Cur[i] - Prev[i]).GetSafeNormal(); C.Pt = Hit.ImpactPoint.IsZero() ? Cur[i] : FVector(Hit.ImpactPoint); }
 		}
 	}
 	for (const TPair<AActor*, FCand>& KV : Best)
 	{
 		HitActors.Add(KV.Key);
-		ApplyHit(KV.Key, KV.Value.Dmg, KV.Value.Impact, KV.Value.Dir, KV.Value.Pt);
+		ApplyHit(KV.Key, KV.Value.Dmg, KV.Value.Impact, KV.Value.Dir, KV.Value.Pt, KV.Value.Col);
 	}
 }
 
-void UFCSwingComponent::ApplyHit(AActor* T, float Dmg, float Impact, const FVector& Dir3, const FVector& Pt)
+void UFCSwingComponent::ApplyHit(AActor* T, float Dmg, float Impact, const FVector& Dir3, const FVector& Pt, int32 ColIdx)
 {
 	const int32 Stage = FMath::Min(2, (Impact >= LargeImpact ? 2 : Impact >= MediumImpact ? 1 : 0) + StageBonus);
 	static const TCHAR* StageName[] = { TEXT("small"), TEXT("medium"), TEXT("LARGE") };
@@ -422,6 +422,10 @@ void UFCSwingComponent::ApplyHit(AActor* T, float Dmg, float Impact, const FVect
 		C->LaunchCharacter(FVector((C->bFacingRight ? -1.f : 1.f) * (30.f + 25.f * Stage), 0.f, 0.f), false, false);  // tiny recoil, <= 80 cm/s
 		C->AddCameraKick(Dir2, FMath::Lerp(6.f, 30.f, Tw) * StageMul[Stage]);  // along the tip velocity, not random
 		C->OnTargetHit(T, bSlamSwing, Dmg, Stage);
+		const FVector HitPt = Pt.IsNearlyZero() ? T->GetActorLocation() : Pt;
+		FLinearColor Main = AFCDotWeapon::CellColorOf(Weapon && Weapon->Columns.IsValidIndex(ColIdx) ? Weapon->Columns[ColIdx].Val : 1);
+		C->SpawnHitDebris(HitPt, Dir2, Stage, Main);
+		if (Stage == 2) C->TriggerImpactFrame(HitPt);
 	}
 }
 
