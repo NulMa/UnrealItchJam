@@ -1,0 +1,41 @@
+# Rebuilds /Game/FinalCut/Materials/M_Toon: unlit 3-step toon that KEEPS the asset's own color
+# (Polyfork meshes carry color in vertex colors) times a per-instance Color/brightness, softly desaturated.
+import unreal
+MEL = unreal.MaterialEditingLibrary; EAL = unreal.EditorAssetLibrary
+m = unreal.load_asset('/Game/FinalCut/Materials/M_Toon')
+MEL.delete_all_material_expressions(m)
+m.set_editor_property('shading_model', unreal.MaterialShadingModel.MSM_UNLIT)
+def vp(n, c, x, y):
+    e = MEL.create_material_expression(m, unreal.MaterialExpressionVectorParameter, x, y)
+    e.set_editor_property('parameter_name', n); e.set_editor_property('default_value', unreal.LinearColor(*c)); return e
+def sp(n, v, x, y):
+    e = MEL.create_material_expression(m, unreal.MaterialExpressionScalarParameter, x, y)
+    e.set_editor_property('parameter_name', n); e.set_editor_property('default_value', v); return e
+col = vp('Color', (1, 1, 1, 1), -900, -200)
+ld = vp('LightDir', (-0.4, 0.5, 0.75, 0), -900, 0)
+sh = sp('ShadowTone', 0.6, -900, 300)
+keep = sp('ColorKeep', 0.7, -900, 380)      # 1 = full original color, 0 = gray
+vc = MEL.create_material_expression(m, unreal.MaterialExpressionVertexColor, -900, 450)
+nrm = MEL.create_material_expression(m, unreal.MaterialExpressionVertexNormalWS, -900, 150)
+cu = MEL.create_material_expression(m, unreal.MaterialExpressionCustom, -500, 0)
+cu.set_editor_property('output_type', unreal.CustomMaterialOutputType.CMOT_FLOAT3)
+cu.set_editor_property('code', '''
+float3 base = VC.rgb * C.rgb;
+float l = dot(base, float3(0.299,0.587,0.114));
+base = lerp(l.xxx, base, K);
+float d = saturate(dot(normalize(N), normalize(LD.xyz))*0.5+0.5);
+float s = d < 0.45 ? Sh : (d < 0.75 ? lerp(Sh, 1, 0.55) : 1);
+return base * s;''')
+ins = []
+for n in ['C', 'LD', 'N', 'Sh', 'K', 'VC']:
+    ci = unreal.CustomInput(); ci.set_editor_property('input_name', n); ins.append(ci)
+cu.set_editor_property('inputs', ins)
+for a, b in [(col, 'C'), (ld, 'LD'), (nrm, 'N'), (sh, 'Sh'), (keep, 'K'), (vc, 'VC')]:
+    MEL.connect_material_expressions(a, '', cu, b)
+MEL.connect_material_property(cu, '', unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+MEL.recompile_material(m); EAL.save_loaded_asset(m)
+for n, c, s in [('MI_Toon_Set', (1.0, 1.0, 1.0), 0.6), ('MI_Toon_Ink', (1.1, 1.1, 1.1), 0.65), ('MI_Toon_Dark', (0.78, 0.78, 0.78), 0.6), ('MI_Toon_Foreground', (0.42, 0.42, 0.42), 0.7)]:
+    mi = unreal.load_asset('/Game/FinalCut/Materials/' + n)
+    MEL.set_material_instance_vector_parameter_value(mi, 'Color', unreal.LinearColor(*c, 1))
+    MEL.set_material_instance_scalar_parameter_value(mi, 'ShadowTone', s)
+    EAL.save_loaded_asset(mi)
