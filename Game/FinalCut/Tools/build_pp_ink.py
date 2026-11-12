@@ -5,7 +5,7 @@ import unreal
 
 CFG = dict(
     ink=(0.10, 0.085, 0.07, 1), paper=(0.90, 0.84, 0.69, 1),
-    width=2.2, boil=1.2, wobble_amp=4.5, wobble_freq=5.0, boil_fps=8.0, normal_sens=1.6, color_sens=2.5, saturation=0.65, paper_scale=3.0, crumple=0.22,
+    width=2.2, boil=1.2, wobble_amp=4.0, wobble_freq=3.0, boil_fps=8.0, normal_sens=1.6, color_sens=2.5, saturation=0.65, paper_scale=3.0, crumple=0.22,
     void_lum=0.03,          # non-stencil pixels darker than this become blank paper (backdrop/sky)
     tint=(1.0, 0.95, 0.82),  # old-paper yellow tint
 )
@@ -15,6 +15,9 @@ EAL = unreal.EditorAssetLibrary
 p = unreal.load_asset('/Game/FinalCut/Materials/PP_InkOutline')
 MEL.delete_all_material_expressions(p)
 p.set_editor_property('material_domain', unreal.MaterialDomain.MD_POST_PROCESS)
+# Sprites are excluded via a CustomDepth mask sampled with SceneTexture NODES (custom-node lookups of
+# CustomDepth/Stencil fail to compile in 5.9), see sprite mask block below.
+p.set_editor_property('blendable_location', CFG.get('location', unreal.BlendableLocation.BL_SCENE_COLOR_AFTER_TONEMAPPING))
 
 def st(tid, y):
     e = MEL.create_material_expression(p, unreal.MaterialExpressionSceneTexture, -900, y)
@@ -44,61 +47,86 @@ t1 = tp('PaperTex', '/Game/FinalCut/Textures/T_Paper001', 1100)
 t2 = tp('CrumpleTex', '/Game/FinalCut/Textures/T_Paper003', 1200)
 
 code = r'''
+// Line boil = the line is REDRAWN by hand: only ink moves, fills/paper stay still.
+// 3 boil drawings cycle (like hand-drawn boil loops); each drawing has its own human error:
+// region-varying wobble strength, pressure (width) along strokes, gaps, partial double strokes.
+struct FN {
+  float h(float2 p){ return frac(sin(dot(p, float2(127.1,311.7)))*43758.5453); }
+  float v(float2 p){ float2 i=floor(p), f=frac(p); f=f*f*(3.0-2.0*f);
+    return lerp(lerp(h(i),h(i+float2(1,0)),f.x), lerp(h(i+float2(0,1)),h(i+float2(1,1)),f.x), f.y); }
+  float fbm(float2 p){ return v(p)*0.55 + v(p*2.13+5.2)*0.3 + v(p*4.71+9.7)*0.15; }
+};
+FN n;
 float2 uv = UV.xy; float2 px = View.ViewSizeAndInvSize.zw;
 float aspect = View.ViewSizeAndInvSize.x * View.ViewSizeAndInvSize.w;
-float t = floor(T*FPSB);
-// --- paper ---
-float2 jit = frac(float2(sin(t*12.9898)*43758.5453, sin(t*78.233)*24634.6345));
-float2 puv = uv*float2(aspect,1)*PS;
-float g1 = dot(Tex.SampleLevel(TexSampler, puv + jit, 0).rgb, float3(0.3333,0.3333,0.3333));
-float g2 = dot(Tex2.SampleLevel(Tex2Sampler, puv*0.5 + jit*0.3, 0).rgb, float3(0.3333,0.3333,0.3333));
-float grain = (g1/0.93) * lerp(1.0, g2/0.86, Cr);
-// --- hand-drawn ink: two passes (double line), low-frequency wobble, pressure width, line gaps ---
 float2 cell = uv*float2(aspect,1);
-float d0 = SceneTextureLookup(uv, 1, false).r;
+float k = fmod(floor(T*FPSB), 3.0);            // which of the 3 boil drawings
+float sd = k*17.31 + 3.7;
+// --- static paper (does not boil) ---
+float2 puv = cell*PS;
+float g1 = dot(Tex.SampleLevel(TexSampler, puv, 0).rgb, float3(0.3333,0.3333,0.3333));
+float g2 = dot(Tex2.SampleLevel(Tex2Sampler, puv*0.5, 0).rgb, float3(0.3333,0.3333,0.3333));
+float grain = (g1/0.93) * lerp(1.0, g2/0.86, Cr);
 float3 c0 = SceneTextureLookup(uv, 14, false).rgb;
-float ink = 0;
-// pass A
-float2 qa = cell*WF + t*float2(3.17, 7.31);
-float2 wa = float2(sin(qa.x*1.7+cos(qa.y*2.3)) + sin(qa.y*3.1+t), cos(qa.y*1.9+sin(qa.x*2.9)) + cos(qa.x*2.7-t)) * 0.5;
-float2 ba = uv + wa*px*WA;
-float pa = lerp(0.6, 1.4, frac(sin(dot(floor(cell*9.0)+t, float2(12.99,78.23)))*43758.5));
-float wA = Wd*pa;
-float a0 = SceneTextureLookup(ba,1,false).r;
-float aA = SceneTextureLookup(ba+float2(px.x*wA,0),1,false).r, aB = SceneTextureLookup(ba-float2(px.x*wA,0),1,false).r, aC = SceneTextureLookup(ba+float2(0,px.y*wA),1,false).r, aD = SceneTextureLookup(ba-float2(0,px.y*wA),1,false).r;
-float3 kA = SceneTextureLookup(ba+float2(px.x*wA,0),14,false).rgb, kB = SceneTextureLookup(ba-float2(px.x*wA,0),14,false).rgb, kC = SceneTextureLookup(ba+float2(0,px.y*wA),14,false).rgb, kD = SceneTextureLookup(ba-float2(0,px.y*wA),14,false).rgb;
-float3 k0 = SceneTextureLookup(ba,14,false).rgb;
-float eA = saturate(((abs(aA-a0)+abs(aB-a0)+abs(aC-a0)+abs(aD-a0))/max(a0,1.0))*18.0-0.3)
+float d0 = SceneTextureLookup(uv, 1, false).r;
+// --- stroke 1 ---
+float amp1 = WA * lerp(0.25, 1.7, n.v(cell*1.4 + sd + 7.0));                 // some spots shake more
+float2 dsp1 = (float2(n.fbm(cell*WF + sd), n.fbm(cell*WF + sd + 31.7)) - 0.5) * 2.0 * amp1;
+float2 b1 = uv + dsp1*px;
+float w1 = Wd * lerp(0.5, 1.8, n.fbm(cell*3.2 + sd + 50.0));                 // pressure along the stroke
+float a0 = SceneTextureLookup(b1,1,false).r;
+float aA = SceneTextureLookup(b1+float2(px.x*w1,0),1,false).r, aB = SceneTextureLookup(b1-float2(px.x*w1,0),1,false).r;
+float aC = SceneTextureLookup(b1+float2(0,px.y*w1),1,false).r, aD = SceneTextureLookup(b1-float2(0,px.y*w1),1,false).r;
+float3 k0 = SceneTextureLookup(b1,14,false).rgb;
+float3 kA = SceneTextureLookup(b1+float2(px.x*w1,0),14,false).rgb, kB = SceneTextureLookup(b1-float2(px.x*w1,0),14,false).rgb;
+float3 kC = SceneTextureLookup(b1+float2(0,px.y*w1),14,false).rgb, kD = SceneTextureLookup(b1-float2(0,px.y*w1),14,false).rgb;
+float lmin = min(min(dot(k0,0.333.xxx), dot(kA,0.333.xxx)), min(min(dot(kB,0.333.xxx), dot(kC,0.333.xxx)), dot(kD,0.333.xxx)));
+float e1 = saturate(((abs(aA-a0)+abs(aB-a0)+abs(aC-a0)+abs(aD-a0))/max(a0,1.0))*18.0-0.3)
          + saturate(((abs(aA+aB-2*a0)+abs(aC+aD-2*a0))/max(a0,1.0))*NS*40.0-0.4)
-         + saturate((length(kA-k0)+length(kB-k0)+length(kC-k0)+length(kD-k0))*CSN-0.35)
-           * step(0.13, min(min(dot(k0,0.333.xxx), dot(kA,0.333.xxx)), min(min(dot(kB,0.333.xxx), dot(kC,0.333.xxx)), dot(kD,0.333.xxx)))); // no color edges against dark ink (sprite lines keep their own weight)
-float gA = step(0.22, frac(sin(dot(floor(cell*14.0)+t*1.7, float2(41.3,17.9)))*24634.6));
-ink = max(ink, saturate(eA)*gA);
-// pass B (second stroke, different seed, smaller offset)
-float2 qb = cell*WF*1.3 + t*float2(5.71, 2.39) + 11.0;
-float2 wb = float2(sin(qb.x*2.1+cos(qb.y*1.7)), cos(qb.y*2.4+sin(qb.x*1.3))) ;
-float2 bb = uv + wb*px*WA*0.7;
-float wB = Wd*0.7;
-float b0 = SceneTextureLookup(bb,1,false).r;
-float bA = SceneTextureLookup(bb+float2(px.x*wB,0),1,false).r, bB = SceneTextureLookup(bb-float2(px.x*wB,0),1,false).r, bC = SceneTextureLookup(bb+float2(0,px.y*wB),1,false).r, bD = SceneTextureLookup(bb-float2(0,px.y*wB),1,false).r;
-float eB = saturate(((abs(bA-b0)+abs(bB-b0)+abs(bC-b0)+abs(bD-b0))/max(b0,1.0))*18.0-0.3)
-         + saturate(((abs(bA+bB-2*b0)+abs(bC+bD-2*b0))/max(b0,1.0))*NS*40.0-0.4);
-float gB = step(0.35, frac(sin(dot(floor(cell*11.0)+t*2.3, float2(13.7,91.1)))*14634.6));
-ink = max(ink, saturate(eB)*gB*0.75);
-float edge = ink;
-// --- compose ---
-float3 c = c0;
-float lum = dot(c, float3(0.299,0.587,0.114));
-float3 col = lerp(lum.xxx, c, Sat) * float3(TINT);
-if (lum < VOID && d0 > 60000.0) col = Paper.rgb;
-col = lerp(col, Ink.rgb, edge);
-return col * clamp(grain, 0.6, 1.15);
+         + saturate((length(kA-k0)+length(kB-k0)+length(kC-k0)+length(kD-k0))*CSN-0.35) * step(0.36, lmin);  // never outline sprite ink (dark ink or light graphite)
+float gap1 = step(0.16, n.v(cell*7.0 + sd + 90.0));                           // pen lifts
+float ink = saturate(e1) * gap1;
+float spriteNear = step(min(min(M0.r, M1.r), min(min(M2.r, M3.r), M4.r)), 1.0e6);   // 1 near any sprite
+// --- stroke 2: re-traced only in some regions, with its own error ---
+float twice = smoothstep(0.5, 0.65, n.v(cell*2.2 + sd + 120.0));
+float2 dsp2 = (float2(n.fbm(cell*WF*1.3 + sd + 61.0), n.fbm(cell*WF*1.3 + sd + 77.0)) - 0.5) * 2.0 * WA * 0.8;
+float2 b2 = uv + dsp2*px;
+float w2 = Wd * lerp(0.4, 1.1, n.fbm(cell*4.0 + sd + 140.0));
+float c00 = SceneTextureLookup(b2,1,false).r;
+float cA = SceneTextureLookup(b2+float2(px.x*w2,0),1,false).r, cB = SceneTextureLookup(b2-float2(px.x*w2,0),1,false).r;
+float cC = SceneTextureLookup(b2+float2(0,px.y*w2),1,false).r, cD = SceneTextureLookup(b2-float2(0,px.y*w2),1,false).r;
+float e2 = saturate(((abs(cA-c00)+abs(cB-c00)+abs(cC-c00)+abs(cD-c00))/max(c00,1.0))*18.0-0.3)
+         + saturate(((abs(cA+cB-2*c00)+abs(cC+cD-2*c00))/max(c00,1.0))*NS*40.0-0.4);
+ink = max(ink, saturate(e2) * twice * 0.8 * step(0.25, n.v(cell*9.0 + sd + 170.0)));
+ink *= (1.0 - spriteNear);
+// --- compose: fill/paper are stable, only ink boils ---
+float lum = dot(c0, float3(0.299,0.587,0.114));
+float3 col = lerp(lum.xxx, c0, Sat) * float3(TINT);
+if (lum < VOID && d0 > 60000.0 && M0.r > 1.0e6) col = Paper.rgb;
+col *= clamp(grain, 0.6, 1.15);
+return lerp(col, Ink.rgb * lerp(0.85, 1.15, g1), ink);
 '''.replace('TINT', '%f,%f,%f' % CFG['tint']).replace('VOID', '%f' % CFG['void_lum'])
 
+# --- sprite mask: CustomDepth sampled at center + 4 offsets via SceneTexture nodes ---
+mask_pins = []
+for i, (ox, oy) in enumerate([(0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)]):
+    cuv = MEL.create_material_expression(p, unreal.MaterialExpressionCustom, -1300, 1700 + i*120)
+    cuv.set_editor_property('output_type', unreal.CustomMaterialOutputType.CMOT_FLOAT2)
+    cuv.set_editor_property('code', 'return UV.xy + float2(%d,%d) * View.ViewSizeAndInvSize.zw * R;' % (ox, oy))
+    ci1 = unreal.CustomInput(); ci1.set_editor_property('input_name', 'UV')
+    ci2 = unreal.CustomInput(); ci2.set_editor_property('input_name', 'R')
+    cuv.set_editor_property('inputs', [ci1, ci2])
+    MEL.connect_material_expressions(uv, 'ViewportUV', cuv, 'UV')
+    rr = MEL.create_material_expression(p, unreal.MaterialExpressionConstant, -1500, 1700 + i*120); rr.set_editor_property('r', CFG.get('mask_radius', 6.0))
+    MEL.connect_material_expressions(rr, '', cuv, 'R')
+    stx = MEL.create_material_expression(p, unreal.MaterialExpressionSceneTexture, -1100, 1700 + i*120)
+    stx.set_editor_property('scene_texture_id', unreal.SceneTextureId.PPI_CUSTOM_DEPTH)
+    MEL.connect_material_expressions(cuv, '', stx, 'UVs')
+    mask_pins.append(('M%d' % i, stx))
 c2 = MEL.create_material_expression(p, unreal.MaterialExpressionCustom, -450, 0)
 c2.set_editor_property('output_type', unreal.CustomMaterialOutputType.CMOT_FLOAT3)
 c2.set_editor_property('code', code)
-names = ['UV', 'T', 'Ink', 'Paper', 'Wd', 'Bo', 'Sat', 'PS', 'Cr', 'Tex', 'Tex2', 'S0', 'SD', 'CS', 'WA', 'WF', 'FPSB', 'NS', 'WN', 'CSN']
+names = ['M0','M1','M2','M3','M4','UV', 'T', 'Ink', 'Paper', 'Wd', 'Bo', 'Sat', 'PS', 'Cr', 'Tex', 'Tex2', 'S0', 'SD', 'CS', 'WA', 'WF', 'FPSB', 'NS', 'WN', 'CSN']
 ins = []
 for n in names:
     ci = unreal.CustomInput(); ci.set_editor_property('input_name', n); ins.append(ci)
@@ -107,6 +135,8 @@ for a, b, pin in [(uv, 'UV', 'ViewportUV'), (tm, 'T', ''), (ink, 'Ink', ''), (pa
                   (sat, 'Sat', ''), (ps, 'PS', ''), (cr, 'Cr', ''), (t1, 'Tex', ''), (t2, 'Tex2', ''),
                   (s0, 'S0', 'Color'), (sd, 'SD', 'Color'), (cs, 'CS', 'Color'), (wa, 'WA', ''), (wf, 'WF', ''), (fb, 'FPSB', ''), (ns, 'NS', ''), (wn, 'WN', 'Color'), (csn, 'CSN', '')]:
     MEL.connect_material_expressions(a, pin, c2, b)
+for nm, stx in mask_pins:
+    MEL.connect_material_expressions(stx, 'Color', c2, nm)
 MEL.connect_material_property(c2, '', unreal.MaterialProperty.MP_EMISSIVE_COLOR)
 MEL.recompile_material(p)
 EAL.save_loaded_asset(p)

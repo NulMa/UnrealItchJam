@@ -17,3 +17,4 @@
 - 11/12 세션의 unreal MCP가 끊기면(에디터 재시작) Tools/umcp.py로 HTTP 직접 호출 가능(initialize → tools/call call_tool). 오프스크린 Capture는 PP 블렌더블을 반영하지 않음.
 - 11/12 PP Custom 노드: SceneTextureLookup을 for 루프(+[unroll]) 안에서 호출해도 'SceneColor lookups' 에러. 루프를 손으로 풀어 써야 함(ID 1·14만 사용). 레퍼런스: roystan.net outline, ameye.dev, godotshaders Animated sketchy line(MIT)·Line Jitter(CC0) 아이디어로 2패스 이중선·압력 폭·끊김·저주파 워블 구현.
 - 11/12 같은 에디터 세션에서 임포트를 여러 번 하다 보면 Interchange가 'Illegal reference to private MaterialInstanceDynamic' / 'Bad MeshDescription'으로 빈 메시를 만듦 → 에디터 재시작 후 재임포트하면 정상. FBX(Blender export) 경로가 안정적.
+- 11/12 라인 보일링 정의(사용자): 일렁임은 '선만', 면·종이는 고정. 보일은 '사람이 다시 그린 오차' — 균일 오프셋 금지. 구현: 보일 그림 3장 순환(8fps), 지역별 흔들림 강도·필압 굵기·끊김·일부 구간만 덧선, 값노이즈 fbm. 스프라이트 제외는 CustomDepth를 SceneTexture '노드'(UV 입력)로 5점 샘플해 마스크(커스텀 노드 내부 조회는 컴파일 실패).
