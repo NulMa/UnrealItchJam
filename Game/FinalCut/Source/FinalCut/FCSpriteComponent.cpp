@@ -59,6 +59,7 @@ void UFCSpriteComponent::SetSprite(UTexture2D* Tex, int32 Frames, float FPS)
 	FTextureCompilingManager::Get().FinishCompilation({ Tex });
 #endif
 	SizeCm = FVector2D((Tex->GetSurfaceWidth() / Frames) * CmPerTexel, Tex->GetSurfaceHeight() * CmPerTexel);  // full size, not streamed mip
+	FrameTexels = FVector2D(Tex->GetSurfaceWidth() / Frames, Tex->GetSurfaceHeight());
 	ApplyScale();
 	ApplyLocation();
 }
@@ -68,6 +69,7 @@ void UFCSpriteComponent::SetFlip(bool bFlip)
 	if (bFlip == bFlipState && MID) return;
 	bFlipState = bFlip;
 	if (MID) MID->SetScalarParameterValue(TEXT("Flip"), bFlip ? 1.f : 0.f);
+	ApplyLocation();
 }
 
 void UFCSpriteComponent::SetFlash(float Flash)
@@ -104,7 +106,22 @@ void UFCSpriteComponent::ApplyScale()
 
 void UFCSpriteComponent::ApplyLocation()
 {
-	SetRelativeLocation(Anchor + (bPivotBottom ? FVector(0.0, 0.0, SizeCm.Y * ScaleMul.Y * 0.5) : FVector::ZeroVector));
+	FVector Off = bPivotBottom ? FVector(0.0, 0.0, SizeCm.Y * ScaleMul.Y * 0.5) : FVector::ZeroVector;
+	if (bHasContent && FrameTexels.X > 0.0)
+	{
+		// Content centre relative to frame centre (texels; +X right, +Z up); mirrored when flipped.
+		const double Cx = (ContentRect.Min.X + ContentRect.Max.X) * 0.5 - FrameTexels.X * 0.5;
+		const double Cz = FrameTexels.Y * 0.5 - (ContentRect.Min.Y + ContentRect.Max.Y) * 0.5;
+		Off += FVector(-(bFlipState ? -Cx : Cx) * CmPerTexel * ScaleMul.X, 0.0, -Cz * CmPerTexel * ScaleMul.Y);
+	}
+	SetRelativeLocation(Anchor + Off);
+}
+
+void UFCSpriteComponent::SetContentRect(int32 X0, int32 Y0, int32 X1, int32 Y1)
+{
+	bHasContent = X1 > X0 && Y1 > Y0;
+	ContentRect = FIntRect(X0, Y0, X1, Y1);
+	ApplyLocation();
 }
 
 void UFCSpriteComponent::SetTiltDeg(float Deg)

@@ -58,14 +58,14 @@ FVector TexelOffset(const UFCSpriteComponent* S, float Tx, float Ty)
 	return FVector(Tx * S->CmPerTexel - Sz.X * 0.5f, 0.f, Sz.Y * 0.5f - Ty * S->CmPerTexel);
 }
 
-void PlaceBoxes(const UFCSpriteComponent* S, const TArray<TObjectPtr<UBoxComponent>>& Boxes, const FTexRect* R, const FVector2D& Mul)
+void PlaceBoxes(const UFCSpriteComponent* S, const TArray<TObjectPtr<UBoxComponent>>& Boxes, const FTexRect* R, const FVector2D& Mul, float Side)
 {
 	const FVector Ctr = S->GetRelativeLocation();
 	for (int32 i = 0; i < Boxes.Num(); ++i)
 	{
 		const FTexRect& r = R[i];
 		FVector O = TexelOffset(S, (r.X0 + r.X1) * 0.5f, (r.Y0 + r.Y1) * 0.5f);
-		O.X *= Mul.X; O.Z *= Mul.Y;
+		O.X *= Mul.X * Side; O.Z *= Mul.Y;
 		Boxes[i]->SetRelativeLocation(Ctr + O);
 		Boxes[i]->SetBoxExtent(FVector((r.X1 - r.X0) * 0.5f * S->CmPerTexel * Mul.X, 100.f, (r.Y1 - r.Y0) * 0.5f * S->CmPerTexel * Mul.Y), false);
 	}
@@ -271,7 +271,7 @@ void AFCNekormancerProp::BeginActive()
 	if (Pat == EPat::Reposition)
 	{
 		AFCPencilCharacter* P = Cast<AFCPencilCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
-		const float PX = P ? P->GetActorLocation().X - GetActorLocation().X : 0.f;
+		const float PX = P ? (P->GetActorLocation().X - GetActorLocation().X) * Side() : 0.f;  // boss-local (mirror-aware)
 		const int32 L = HX[0] <= HX[1] ? 0 : 1, R = 1 - L;
 		for (int32 i = 0; i < 2; ++i) { HStartX[i] = HX[i]; HStartZ[i] = HZ[i]; }
 		HTargX[L] = PX - FMath::FRandRange(350.f, 900.f);
@@ -413,6 +413,7 @@ void AFCNekormancerProp::Tick(float DeltaTime)
 	DeltaTime = FMath::Clamp(FMath::IsFinite(DeltaTime) ? DeltaTime : 0.f, 0.f, 1.f / 30.f);
 	Time += DeltaTime;
 	if (Body->GetSizeCm().IsZero()) return;
+	UpdateFacing();
 	UpdateAI(DeltaTime);
 
 	// Death: hands / baits / lines shrink away, body plays the 5-frame clip (6 fps) then hides 0.4 s after the last frame.
@@ -435,6 +436,7 @@ void AFCNekormancerProp::Tick(float DeltaTime)
 	if (!FMath::IsFinite(Punch) || !FMath::IsFinite(PunchVel)) { Punch = PunchVel = 0.f; }
 	Punch = FMath::Clamp(Punch, -0.5f, 0.5f);
 	FlashV = FMath::Max(0.f, FlashV - DeltaTime * 5.f);
+	const float Side = bFlipped ? -1.f : 1.f;
 	const FVector2D BodyMul(1.f - Punch, 1.f + Punch);
 	Body->SetScaleMul(BodyMul);
 	for (UFCSpriteComponent* C : { Body.Get(), HandA.Get(), HandB.Get(), BaitA.Get(), BaitB.Get() }) C->SetFlash(FlashV);
@@ -442,10 +444,12 @@ void AFCNekormancerProp::Tick(float DeltaTime)
 	// Hands bob; baits hang from the bottom-centre of the hand ART on lines.
 	const float BobA = FMath::Sin(Time * BobSpeed) * BobAmp;
 	const float BobB = FMath::Sin(Time * BobSpeed + 1.7f) * BobAmp;
-	HandA->SetAnchor(FVector(HX[0], 60.f, HZ[0] + BobA));
-	HandB->SetAnchor(FVector(HX[1], 60.f, HZ[1] + BobB));
-	const FVector BotA = HandA->GetRelativeLocation() + ArtBottomCenter(HandA, RHandA, UE_ARRAY_COUNT(RHandA));
-	const FVector BotB = HandB->GetRelativeLocation() + ArtBottomCenter(HandB, RHandB, UE_ARRAY_COUNT(RHandB));
+	HandA->SetAnchor(FVector(Side * HX[0], 60.f, HZ[0] + BobA));
+	HandB->SetAnchor(FVector(Side * HX[1], 60.f, HZ[1] + BobB));
+	FVector OA = ArtBottomCenter(HandA, RHandA, UE_ARRAY_COUNT(RHandA)); OA.X *= Side;
+	FVector OB = ArtBottomCenter(HandB, RHandB, UE_ARRAY_COUNT(RHandB)); OB.X *= Side;
+	const FVector BotA = HandA->GetRelativeLocation() + OA;
+	const FVector BotB = HandB->GetRelativeLocation() + OB;
 	const float BaitHalfH = BaitA->GetSizeCm().Y * 0.5f;  // bait art top = frame top (y0 = 0)
 	const float SwayA = 30.f * FMath::Sin(Time * 3.f), SwayB = 30.f * FMath::Sin(Time * 3.f + 1.f);
 	BaitA->SetAnchor(FVector(BotA.X + SwayA, BotA.Y + 10.f, BotA.Z - LineLength - BaitHalfH));
@@ -462,11 +466,11 @@ void AFCNekormancerProp::Tick(float DeltaTime)
 
 	// Silhouette hitboxes follow the (bobbing / punched) sprites.
 	const FVector2D One(1.0, 1.0);
-	PlaceBoxes(Body, BodyBoxes, RBody, BodyMul);
-	PlaceBoxes(HandA, HandABoxes, RHandA, One);
-	PlaceBoxes(HandB, HandBBoxes, RHandB, One);
-	PlaceBoxes(BaitA, BaitABoxes, RBaitA, One);
-	PlaceBoxes(BaitB, BaitBBoxes, RBaitB, One);
+	PlaceBoxes(Body, BodyBoxes, RBody, BodyMul, Side);
+	PlaceBoxes(HandA, HandABoxes, RHandA, One, Side);
+	PlaceBoxes(HandB, HandBBoxes, RHandB, One, Side);
+	PlaceBoxes(BaitA, BaitABoxes, RBaitA, One, Side);
+	PlaceBoxes(BaitB, BaitBBoxes, RBaitB, One, Side);
 
 	if (GFCDebugHitboxes)
 	{
@@ -474,4 +478,20 @@ void AFCNekormancerProp::Tick(float DeltaTime)
 			for (UBoxComponent* B : *Arr)
 				DrawDebugBox(GetWorld(), B->GetComponentLocation(), B->GetScaledBoxExtent(), FColor::Magenta, false, 0.f, 0, 2.f);
 	}
+}
+
+void AFCNekormancerProp::UpdateFacing()
+{
+	if (Step == EStep::Dead) return;
+	const AFCPencilCharacter* P = Cast<AFCPencilCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
+	if (!P) return;
+	const float Dx = P->GetActorLocation().X - GetBodyCenter().X;
+	if (!FMath::IsFinite(Dx)) return;
+	if (PlayerSide == 0) PlayerSide = Dx >= 0.f ? 1 : -1;
+	else if (FMath::Abs(Dx) > 150.f && (Dx > 0.f) != (PlayerSide > 0)) PlayerSide = Dx > 0.f ? 1 : -1;
+	const bool bNewFlip = (PlayerSide > 0) == bArtFacesLeft;
+	if (bNewFlip == bFlipped && bFacingInit) return;
+	if (bFacingInit) PunchVel -= 2.5f;  // tiny squash punch on the flip
+	bFacingInit = true; bFlipped = bNewFlip;
+	for (UFCSpriteComponent* C : { Body.Get(), HandA.Get(), HandB.Get(), BaitA.Get(), BaitB.Get() }) C->SetFlip(bFlipped);
 }

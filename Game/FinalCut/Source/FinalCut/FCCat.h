@@ -29,7 +29,7 @@ public:
 	UPROPERTY(VisibleAnywhere) TObjectPtr<USphereComponent> HitSphere;
 	UPROPERTY(EditAnywhere, Category = "Cat") float DashSpeed = 2200.f;
 	UPROPERTY(EditAnywhere, Category = "Cat") float ReflectSpeed = 2600.f;
-	UPROPERTY(EditAnywhere, Category = "Cat") float PlayerHitRadius = 70.f;
+	UPROPERTY(EditAnywhere, Category = "Cat") float PlayerHitRadius = 60.f;
 	UPROPERTY(EditAnywhere, Category = "Cat") bool bArtFacesRight = true;
 
 private:

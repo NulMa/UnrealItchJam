@@ -4,6 +4,8 @@
 #include "FCDummyTarget.h"
 #include "FCParryDummy.h"
 #include "FCNekormancerProp.h"
+#include "FCStageFrame.h"
+#include "Camera/CameraComponent.h"
 #include "Engine/StaticMeshActor.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/Texture2D.h"
@@ -22,6 +24,12 @@ void AFCGameMode::BeginPlay()
 	Super::BeginPlay();
 	APawn* P = UGameplayStatics::GetPlayerPawn(this, 0);
 	const FVector Base = P ? P->GetActorLocation() : FVector::ZeroVector;
+	if (AFCPencilCharacter* PC = Cast<AFCPencilCharacter>(P))
+		if (PC->Camera)
+		{
+			FActorSpawnParameters FP; FP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+			if (AFCStageFrame* SF = GetWorld()->SpawnActor<AFCStageFrame>(PC->Camera->GetComponentLocation(), FRotator::ZeroRotator, FP)) SF->Init(PC->Camera);
+		}
 	for (const float Dx : { 400.f, 700.f })
 	{
 		const FVector Start(Base.X + Dx, Base.Y, Base.Z + 300.f);

@@ -31,6 +31,8 @@ public:
 	void SetScaleMul(const FVector2D& Mul);
 	/** Tilt in the XZ plane (positive = top toward +X). */
 	void SetTiltDeg(float Deg);
+	/** Optional opaque-art rect (texels in one frame, origin top-left): the rect centre, not the frame centre, sits on the anchor. */
+	void SetContentRect(int32 X0, int32 Y0, int32 X1, int32 Y1);
 
 	UPROPERTY(EditAnywhere, Category = "Sprite") bool bPivotBottom = false;
 	UPROPERTY(EditAnywhere, Category = "Sprite") float CmPerTexel = 5.f;
@@ -50,4 +52,7 @@ private:
 	FVector2D SizeCm = FVector2D::ZeroVector;
 	FVector2D ScaleMul = FVector2D(1.0, 1.0);
 	FVector Anchor = FVector::ZeroVector;
+	bool bHasContent = false;
+	FIntRect ContentRect;
+	FVector2D FrameTexels = FVector2D::ZeroVector;
 };

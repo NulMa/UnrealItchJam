@@ -40,6 +40,9 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Look") float HandSpread = 800.f;
 	UPROPERTY(EditAnywhere, Category = "Look") float LineLength = 150.f;
 
+	/** True when the source art faces left (flipped to face a player on the +X side). */
+	UPROPERTY(EditAnywhere, Category = "Look") bool bArtFacesLeft = true;
+
 	float TotalDamage = 0.f;
 
 	UPROPERTY(EditAnywhere, Category = "Boss") float MaxHP = 300.f;
@@ -63,6 +66,10 @@ private:
 	enum class EPat : uint8 { None, Reposition, Swap, CatDash };
 	enum class EStep : uint8 { Idle, Telegraph, Active, Recovery, Dead };
 	void UpdateAI(float Dt);
+	void UpdateFacing();
+	float Side() const { return bFlipped ? -1.f : 1.f; }
+	bool bFlipped = false, bFacingInit = false;
+	int32 PlayerSide = 0;
 	void BeginTelegraph();
 	void BeginActive();
 	void BeginRecovery();
