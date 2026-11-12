@@ -92,7 +92,7 @@ void AFCPencilCharacter::SetupPlayerInputComponent(UInputComponent* In)
 	In->BindKey(EKeys::RightMouseButton, IE_Pressed, this, &AFCPencilCharacter::SwingR);
 	In->BindKey(EKeys::MouseScrollUp, IE_Pressed, this, &AFCPencilCharacter::ZoomIn);
 	In->BindKey(EKeys::MouseScrollDown, IE_Pressed, this, &AFCPencilCharacter::ZoomOut);
-	In->BindKey(EKeys::F1, IE_Pressed, this, &AFCPencilCharacter::ToggleDebug);
+	In->BindKey(EKeys::H, IE_Pressed, this, &AFCPencilCharacter::ToggleDebug);
 	In->BindKey(EKeys::One, IE_Pressed, this, &AFCPencilCharacter::P1);
 	In->BindKey(EKeys::Two, IE_Pressed, this, &AFCPencilCharacter::P2);
 	In->BindKey(EKeys::Three, IE_Pressed, this, &AFCPencilCharacter::P3);
@@ -127,6 +127,9 @@ void AFCPencilCharacter::SwingL() { Swing->LeftPressed(); }
 void AFCPencilCharacter::SwingLUp() { Swing->LeftReleased(); }
 void AFCPencilCharacter::SwingR() { Swing->RightPressed(); }
 void AFCPencilCharacter::SwingRUp() {}
+void AFCPencilCharacter::TestParryPress() { Swing->RightPressed(); }
+void AFCPencilCharacter::TestSwingPress() { Swing->LeftPressed(); }
+void AFCPencilCharacter::TestSwingRelease() { Swing->LeftReleased(); }
 
 void AFCPencilCharacter::OnStruck(const FVector& KnockDir)
 {
@@ -146,6 +149,7 @@ void AFCPencilCharacter::AddCameraShake(float AmpCm, float Duration)
 void AFCPencilCharacter::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
+	DeltaTime = FMath::Clamp(FMath::IsFinite(DeltaTime) ? DeltaTime : 0.f, 0.f, 1.f / 30.f);
 	UCharacterMovementComponent* M = GetCharacterMovement();
 	const float Move = (bRightHeld ? 1.f : 0.f) - (bLeftHeld ? 1.f : 0.f);
 
@@ -190,7 +194,8 @@ void AFCPencilCharacter::Tick(float DeltaTime)
 	}
 
 	// Camera: lag + look-ahead, floor line ~30% from the bottom; shake in real time.
-	const float RealDt = FApp::GetDeltaTime();
+	float RealDt = FApp::GetDeltaTime();
+	RealDt = FMath::Clamp(FMath::IsFinite(RealDt) ? RealDt : 0.f, 0.f, 1.f / 30.f);
 	FVector Shake = FVector::ZeroVector;
 	if (ShakeLeft > 0.f)
 	{
@@ -203,6 +208,9 @@ void AFCPencilCharacter::Tick(float DeltaTime)
 	const FVector Target(Loc.X + (bFacingRight ? CamLookAhead : -CamLookAhead), Loc.Y + CamDist, Loc.Z + CamDist * 0.086f);
 	if (!bCamInit) { CamPos = Target; bCamInit = true; }
 	CamPos = FMath::VInterpTo(CamPos, Target, RealDt, CamLag);
+	if (!FMath::IsFinite(CamPos.X) || !FMath::IsFinite(CamPos.Y) || !FMath::IsFinite(CamPos.Z)) CamPos = Target;
+	if (!FMath::IsFinite(CamDist)) CamDist = CamDistTarget;
+	if (!FMath::IsFinite(Shake.X) || !FMath::IsFinite(Shake.Z)) Shake = FVector::ZeroVector;
 	CamPos.Y = Target.Y;
 	Camera->SetWorldLocation(CamPos + Shake);
 	UpdateSprite();
@@ -211,12 +219,14 @@ void AFCPencilCharacter::Tick(float DeltaTime)
 	// Squash/stretch eases back to 1 in ~0.12 s.
 	const float K = 1.f - FMath::Exp(-RealDt * 25.f);
 	SquashX = FMath::Lerp(SquashX, 1.f, K); SquashY = FMath::Lerp(SquashY, 1.f, K);
+	if (!FMath::IsFinite(SquashX) || !FMath::IsFinite(SquashY)) { SquashX = SquashY = 1.f; }
+	SquashX = FMath::Clamp(SquashX, 0.3f, 2.f); SquashY = FMath::Clamp(SquashY, 0.3f, 2.f);
 	Sprite->SetScaleMul(FVector2D(SquashX, SquashY));
 
 	if (Weapon && GEngine)
 	{
 		GEngine->AddOnScreenDebugMessage(1000, 0.f, FColor::Cyan, FString::Printf(
-			TEXT("[%d] %s   M %.1f kg  I %.3f kg m2  R %.2f m\nomega %.1f rad/s   tip speed %.1f m/s\nstate: %s   charge %.0f%%\nlast: %s\nswing time %.3f s   iframes %d   debug(F1) %d\nKeys: A/D move, Space jump, Shift dash, LMB tap swing (down/up combo), LMB hold charge, RMB parry, 1-4 weapon, F1 hitboxes"),
+			TEXT("[%d] %s   M %.1f kg  I %.3f kg m2  R %.2f m\nomega %.1f rad/s   tip speed %.1f m/s\nstate: %s   charge %.0f%%\nlast: %s\nswing time %.3f s   iframes %d   debug(H) %d\nKeys: A/D move, Space jump, Shift dash, LMB tap swing (down/up combo), LMB hold charge, RMB parry (window starts on press; watch weapon flash), 1-4 weapon, H hitboxes"),
 			PresetIdx + 1, *Weapon->PresetName, Weapon->Mass, Weapon->Inertia, Weapon->Reach,
 			Swing->GetOmega(), Swing->GetTipSpeed(), *Swing->GetStateText(), Swing->GetCharge() * 100.f, *Swing->GetLastHitText(), Swing->GetLastSwingDur(), bInvulnerable ? 1 : 0, GFCDebugHitboxes ? 1 : 0));
 	}

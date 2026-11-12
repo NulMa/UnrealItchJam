@@ -108,7 +108,7 @@ void UFCSwingComponent::BeginCharge()
 
 void UFCSwingComponent::StartParry()
 {
-	State = EFCSwingState::Guard; GuardPhase = 0; StateTime = 0.f; Buffered = 0; Charge = 0.f;
+	State = EFCSwingState::Guard; GuardPhase = 1; StateTime = 0.f; Buffered = 0; Charge = 0.f;  // window opens on press
 }
 
 bool UFCSwingComponent::TryParry(AActor* Attacker, float& OutStagger)
@@ -120,8 +120,7 @@ bool UFCSwingComponent::TryParry(AActor* Attacker, float& OutStagger)
 	StartTimeFx(HitStopMedium, false);
 	FlashV = 1.f;
 	if (AFCPencilCharacter* C = Cast<AFCPencilCharacter>(GetOwner())) C->AddCameraShake(ShakeMedium, 0.3f);
-	if (Attacker) DrawDebugString(GetWorld(), Attacker->GetActorLocation() + FVector(0, 0, 150.f), TEXT("PARRY"), nullptr, FColor::White, 1.f, true, 1.5f);
-	GuardPhase = 2; StateTime = ParryRecovery;  // success: no lockout
+	GuardPhase = 2; StateTime = ParryRecoveryLen();  // success: no lockout
 	return true;
 }
 
@@ -162,13 +161,15 @@ void UFCSwingComponent::EnterRest()
 void UFCSwingComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
-	if (!Weapon || DeltaTime <= 0.f) return;
+	if (!Weapon || !FMath::IsFinite(DeltaTime) || DeltaTime <= 0.f) return;
+	DeltaTime = FMath::Min(DeltaTime, 1.f / 30.f);
 	// Hold detection: tap < HoldTime, otherwise start charging as soon as the weapon is free.
 	if (bLeftDown && !bChargeBegun && GetWorld()->GetRealTimeSeconds() - LeftPressT >= HoldTime
 		&& (State == EFCSwingState::Rest || State == EFCSwingState::Recover))
 		BeginCharge();
 	const int32 N = FMath::Clamp(FMath::CeilToInt(DeltaTime * 240.f), 1, 4);
 	for (int32 i = 0; i < N; ++i) Step(DeltaTime / N);
+	if (!FMath::IsFinite(Theta) || !FMath::IsFinite(Omega)) ResetToRest();
 	if (Buffered && (BufferAge += DeltaTime) > InputBuffer) Buffered = 0;
 	FlashV = FMath::Max(0.f, FlashV - DeltaTime * 6.f);
 	float Pulse = 0.f;
@@ -176,6 +177,11 @@ void UFCSwingComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAct
 	{
 		ChargePhase += DeltaTime * (6.f + 40.f * Charge);  // pulse speeds up as the charge fills
 		Pulse = (0.5f + 0.5f * FMath::Sin(ChargePhase)) * (0.2f + 0.5f * Charge);
+	}
+	else if (IsParryWindowActive())
+	{
+		ChargePhase += DeltaTime * 60.f;  // fast bright pulse while the parry window is open
+		Pulse = 0.65f + 0.35f * FMath::Sin(ChargePhase);
 	}
 	Weapon->SetFlash(FMath::Max(FlashV, Pulse));
 	RecordTrail(DeltaTime);
@@ -222,6 +228,7 @@ void UFCSwingComponent::Step(float h)
 	case EFCSwingState::Swing:   Alpha = (Dir * PlayerTorque * TorqueMul + TauG + Drag) / I; break;
 	case EFCSwingState::Brake:   Alpha = (-Dir * PlayerTorque * BrakeMul + TauG + Drag) / I; break;
 	}
+	if (!FMath::IsFinite(Alpha)) { Alpha = 0.f; Omega = 0.f; }
 	Omega = FMath::Clamp(Omega + Alpha * h, -MaxOmega, MaxOmega);
 	Theta += FMath::RadiansToDegrees(Omega) * h;
 	{
@@ -254,9 +261,8 @@ void UFCSwingComponent::Step(float h)
 		Charge = FMath::Min(1.f, Charge + h / (ChargeTimeRef * FMath::Sqrt(I / ISword)));
 		break;
 	case EFCSwingState::Guard:
-		if (GuardPhase == 0) { if (FMath::Abs(Theta - GuardAngleDeg) < GuardTolDeg) { GuardPhase = 1; StateTime = 0.f; } else if (StateTime > 0.8f) { GuardPhase = 2; StateTime = 0.f; } }
-		else if (GuardPhase == 1) { if (StateTime >= FMath::Lerp(0.10f, 0.22f, ParryT())) { GuardPhase = 2; StateTime = 0.f; } }
-		else if (StateTime >= ParryRecovery) EnterRest();
+		if (GuardPhase == 1) { if (StateTime >= ParryWindowLen()) { GuardPhase = 2; StateTime = 0.f; } }
+		else if (StateTime >= ParryRecoveryLen()) EnterRest();
 		break;
 	default: break;
 	}

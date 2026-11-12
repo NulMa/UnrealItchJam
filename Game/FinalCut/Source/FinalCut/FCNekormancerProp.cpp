@@ -130,12 +130,15 @@ void AFCNekormancerProp::ReceiveFCHit(float Damage, int32 Stage, const FVector& 
 void AFCNekormancerProp::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
+	DeltaTime = FMath::Clamp(FMath::IsFinite(DeltaTime) ? DeltaTime : 0.f, 0.f, 1.f / 30.f);
 	Time += DeltaTime;
 	if (Body->GetSizeCm().IsZero()) return;
 
 	// Damped scale punch + flash decay.
 	PunchVel += (-250.f * Punch - 18.f * PunchVel) * DeltaTime;
 	Punch += PunchVel * DeltaTime;
+	if (!FMath::IsFinite(Punch) || !FMath::IsFinite(PunchVel)) { Punch = PunchVel = 0.f; }
+	Punch = FMath::Clamp(Punch, -0.5f, 0.5f);
 	FlashV = FMath::Max(0.f, FlashV - DeltaTime * 5.f);
 	const FVector2D BodyMul(1.f - Punch, 1.f + Punch);
 	Body->SetScaleMul(BodyMul);

@@ -30,18 +30,30 @@ void AFCDummyTarget::ReceiveFCHit(float Damage, int32 Stage, const FVector& Dir)
 	TotalDamage += Damage;
 	Label->SetText(FText::FromString(FString::Printf(TEXT("DMG %.0f"), TotalDamage)));
 	const float K = Stage + 1.f;
-	PunchVel -= PunchStrength * K;  // squash first, spring back
+	PunchVel = FMath::Clamp(PunchVel - PunchStrength * K, -60.f, 60.f);  // squash first, spring back
 	OffVel += FVector(Dir.X, 0.f, 0.f).GetSafeNormal() * KnockSpeed * K + FVector(0, 0, 40.f * K);  // shove + hop
 }
 
 void AFCDummyTarget::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
-	// Damped springs (semi-implicit Euler).
-	PunchVel += (-250.f * Punch - 18.f * PunchVel) * DeltaTime;
-	Punch += PunchVel * DeltaTime;
-	OffVel += (-120.f * Off - 14.f * OffVel) * DeltaTime;
-	Off += OffVel * DeltaTime;
+	DeltaTime = FMath::Clamp(FMath::IsFinite(DeltaTime) ? DeltaTime : 0.f, 0.f, 1.f / 30.f);
+	// Damped springs (semi-implicit Euler), sub-stepped at <= 1/120 s.
+	const int32 N = FMath::Clamp(FMath::CeilToInt(DeltaTime * 120.f), 1, 4);
+	const float h = DeltaTime / N;
+	for (int32 i = 0; i < N; ++i)
+	{
+		PunchVel += (-250.f * Punch - 18.f * PunchVel) * h;
+		Punch += PunchVel * h;
+		OffVel += (-120.f * Off - 14.f * OffVel) * h;
+		Off += OffVel * h;
+	}
+	if (!FMath::IsFinite(Punch) || !FMath::IsFinite(PunchVel) || Off.ContainsNaN() || OffVel.ContainsNaN() || !Off.IsZero() && !FMath::IsFinite(Off.SizeSquared()))
+	{
+		Punch = PunchVel = 0.f; Off = OffVel = FVector::ZeroVector;
+	}
+	Punch = FMath::Clamp(Punch, -0.5f, 0.5f);
+	Off = Off.GetClampedToMaxSize(300.f);
 	Body->SetRelativeScale3D(BaseScale * FVector(1.f - Punch, 1.f - Punch, 1.f + Punch));
 	Body->SetRelativeLocation(Off);
 }

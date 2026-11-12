@@ -33,7 +33,10 @@ public:
 	/** Called by an attacker during its strike. Returns true (and the stagger time) if the parry window is open. */
 	bool TryParry(AActor* Attacker, float& OutStagger);
 	bool IsParryWindowActive() const { return State == EFCSwingState::Guard && GuardPhase == 1; }
+	float ParryWindowLen() const { return FMath::Lerp(0.14f, 0.26f, ParryT()); }
+	float ParryRecoveryLen() const { return FMath::Lerp(0.20f, 0.45f, ParryT()); }
 	FString GetStateText() const;
+	float ParryT() const;
 	float GetCharge() const { return Charge; }
 
 	// --- Tuning ---
@@ -52,7 +55,6 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Parry") float GuardAngleDeg = 60.f;
 	UPROPERTY(EditAnywhere, Category = "Parry") float GuardTolDeg = 15.f;
 	UPROPERTY(EditAnywhere, Category = "Parry") float GuardTorqueMul = 0.8f;
-	UPROPERTY(EditAnywhere, Category = "Parry") float ParryRecovery = 0.25f;
 	UPROPERTY(EditAnywhere, Category = "Parry") float IDagger = 3.9f;
 	UPROPERTY(EditAnywhere, Category = "Parry") float ISword = 41.f;
 	UPROPERTY(EditAnywhere, Category = "Parry") float IHammer = 173.f;
@@ -99,7 +101,6 @@ private:
 	void RequestSwing();
 	float ThetaMin() const;
 	float LowEnd() const;
-	float ParryT() const;
 	void Sweep(const TArray<FVector>& Prev, const TArray<FVector>& Cur);
 	void ApplyHit(AActor* T, float Dmg, float Impact, const FVector& Dir);
 	void StartTimeFx(float StopTime, bool bSlowMo);

@@ -21,6 +21,9 @@ public:
 	virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
 	virtual void Landed(const FHitResult& Hit) override;
 
+	UFUNCTION(BlueprintCallable, Category = "Test") void TestParryPress();
+	UFUNCTION(BlueprintCallable, Category = "Test") void TestSwingPress();
+	UFUNCTION(BlueprintCallable, Category = "Test") void TestSwingRelease();
 	void AddCameraShake(float AmpCm, float Duration);
 	void SelectPreset(int32 Index);
 	/** Training-dummy strike landed on the player (no damage): HIT text, red flash, small knockback. */

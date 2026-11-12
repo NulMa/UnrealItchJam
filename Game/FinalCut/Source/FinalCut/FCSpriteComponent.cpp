@@ -86,7 +86,7 @@ void UFCSpriteComponent::SetAnchor(const FVector& RelLoc)
 
 void UFCSpriteComponent::SetScaleMul(const FVector2D& Mul)
 {
-	ScaleMul = Mul;
+	ScaleMul = FVector2D(FMath::IsFinite(Mul.X) ? FMath::Clamp(Mul.X, 0.1, 3.0) : 1.0, FMath::IsFinite(Mul.Y) ? FMath::Clamp(Mul.Y, 0.1, 3.0) : 1.0);
 	ApplyScale();
 	ApplyLocation();
 }

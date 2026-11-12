@@ -17,12 +17,20 @@ public:
 	/** Parry handler: attacker staggers (tilts back, skips cycles) for StaggerTime seconds. */
 	void OnParried(float StaggerTime);
 
+	UFUNCTION(BlueprintCallable, Category = "Test") FString GetPhaseName() const;
+	/** Seconds until the strike; -1 if not in telegraph. */
+	UFUNCTION(BlueprintCallable, Category = "Test") float GetTimeToStrike() const;
+	UPROPERTY(BlueprintReadOnly, VisibleAnywhere, Category = "Test") int32 ParryCount = 0;
+	UPROPERTY(BlueprintReadOnly, VisibleAnywhere, Category = "Test") int32 HitCount = 0;
+
 	UPROPERTY(VisibleAnywhere) TObjectPtr<USceneComponent> ArmPivot;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> Arm;
 	UPROPERTY(EditAnywhere, Category = "Attack") float IdleTime = 1.2f;
-	UPROPERTY(EditAnywhere, Category = "Attack") float TelegraphTime = 0.45f;
+	UPROPERTY(EditAnywhere, Category = "Attack") float TelegraphTime = 0.6f;
 	UPROPERTY(EditAnywhere, Category = "Attack") float StrikeTime = 0.1f;
 	UPROPERTY(EditAnywhere, Category = "Attack") float RecoveryTime = 0.5f;
+	UPROPERTY(EditAnywhere, Category = "Attack") float RingStartRadius = 160.f;
+	UPROPERTY(EditAnywhere, Category = "Attack") float RingEndRadius = 25.f;
 	UPROPERTY(EditAnywhere, Category = "Attack") float RangeX = 250.f;
 
 private:
