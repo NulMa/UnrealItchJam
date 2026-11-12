@@ -69,7 +69,7 @@ int32 UFCFxComponent::GetActiveDebrisCount() const
 void UFCFxComponent::SpawnDebris(const FVector& Pt, const FVector& Tangent, int32 Stage, const FLinearColor& Main, bool bReduced)
 {
 	UWorld* W = GetWorld();
-	if (!W || Bits.Num() < DebrisPool || !Pt.ContainsNaN()) return;
+	if (!W || Bits.Num() < DebrisPool || Pt.ContainsNaN()) return;
 	Stage = FMath::Clamp(Stage, 0, 2);
 	static const int32 Counts[3] = { 4, 8, 16 };
 	static const float Speed[3] = { 320.f, 480.f, 700.f };
