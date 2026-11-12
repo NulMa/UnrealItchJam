@@ -1,6 +1,7 @@
 #include "FCParryDummy.h"
 #include "FCPencilCharacter.h"
 #include "FCSwingComponent.h"
+#include "FCSound.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/TextRenderComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -106,7 +107,7 @@ void AFCParryDummy::Tick(float DeltaTime)
 					}
 					else
 					{
-						++HitCount; P->OnStruck(FVector(D.X, 0, 0));
+						++HitCount; FFCSound::Play2D(this, TEXT("hurt"), 5, 1.f, 1.f); P->OnStruck(FVector(D.X, 0, 0));
 						UE_LOG(LogTemp, Log, TEXT("FC: HIT (count %d)"), HitCount);
 					}
 				}

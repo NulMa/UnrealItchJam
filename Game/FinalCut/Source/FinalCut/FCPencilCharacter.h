@@ -79,6 +79,7 @@ private:
 
 	bool bLeftHeld = false, bRightHeld = false, bJumpHeld = false, bJumpCut = false, bJumpedSinceGround = false;
 	float JumpBufferLeft = 0.f, CoyoteLeft = 0.f, DashLeft = 0.f, DashDir = 1.f, SquashX = 1.f, SquashY = 1.f;
+	float FallSpeedMin = 0.f;
 	FVector CamPos = FVector::ZeroVector;
 	bool bCamInit = false;
 	float LastDashTime = -100.f;

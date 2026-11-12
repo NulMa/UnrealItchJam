@@ -1,5 +1,6 @@
 #include "FCPencilCharacter.h"
 #include "FCSwingComponent.h"
+#include "FCSound.h"
 #include "FCDotWeapon.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -123,6 +124,8 @@ void AFCPencilCharacter::Landed(const FHitResult& Hit)
 	Super::Landed(Hit);
 	bJumpedSinceGround = false; bJumpCut = false;
 	Squash(1.25f, 0.8f);
+	if (-FallSpeedMin > 600.f) FFCSound::Play2D(this, TEXT("land"), 5, FMath::Clamp(0.4f + 0.6f * (-FallSpeedMin - 600.f) / 1200.f, 0.4f, 1.f), 1.f);
+	FallSpeedMin = 0.f;
 }
 
 void AFCPencilCharacter::SwingL() { Swing->LeftPressed(); }
@@ -153,6 +156,7 @@ void AFCPencilCharacter::Tick(float DeltaTime)
 	Super::Tick(DeltaTime);
 	DeltaTime = FMath::Clamp(FMath::IsFinite(DeltaTime) ? DeltaTime : 0.f, 0.f, 1.f / 30.f);
 	UCharacterMovementComponent* M = GetCharacterMovement();
+	if (M->IsFalling()) FallSpeedMin = FMath::Min(FallSpeedMin, M->Velocity.Z); else FallSpeedMin = 0.f;
 	const float Move = (bRightHeld ? 1.f : 0.f) - (bLeftHeld ? 1.f : 0.f);
 
 	// Dash: fixed-duration horizontal burst, no gravity, i-frames.

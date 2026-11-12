@@ -1,6 +1,7 @@
 #include "FCSwingComponent.h"
 #include "FCDotWeapon.h"
 #include "FCHittable.h"
+#include "FCSound.h"
 #include "FCPencilCharacter.h"
 #include "Kismet/GameplayStatics.h"
 #include "DrawDebugHelpers.h"
@@ -132,6 +133,8 @@ bool UFCSwingComponent::TryParry(AActor* Attacker, float& OutStagger)
 	const float T = ParryT();
 	OutStagger = FMath::Lerp(0.4f, 1.2f, T);
 	LastHitText = TEXT("PARRY");
+	FFCSound::Play2D(this, TEXT("parry"), 5, 1.f, FMath::FRandRange(1.0f, 1.1f));
+	FFCSound::Play2D(this, TEXT("hit_l_thud"), 5, 0.5f, 1.f);
 	StartTimeFx(HitStopMedium, false);
 	FlashV = 1.f;
 	if (AFCPencilCharacter* C = Cast<AFCPencilCharacter>(GetOwner())) C->AddCameraShake(ShakeMedium, 0.3f);
@@ -142,7 +145,7 @@ bool UFCSwingComponent::TryParry(AActor* Attacker, float& OutStagger)
 void UFCSwingComponent::StartSwing(bool bFromCharge)
 {
 	const float T = ParryT(), C = bFromCharge ? Charge : 0.f;
-	StageBonus = 0; TorqueMul = 1.f;
+	StageBonus = 0; TorqueMul = 1.f; bSlamSwing = bFromCharge;
 	const float Pull = FMath::Lerp(8.f, 14.f, T);
 	float End, Start;
 	if (bFromCharge)
@@ -295,6 +298,14 @@ void UFCSwingComponent::Step(float h)
 		if (StateTime >= AnticDur)
 		{
 			State = EFCSwingState::Swing; StateTime = 0.f;
+			if (bSlamSwing) FFCSound::Play2D(this, TEXT("whoosh_2"), 1, 1.f, 0.75f);
+			else
+			{
+				const int32 Idx = TN < 0.33f ? 0 : TN < 0.66f ? 1 : 2;
+				const float Tip = Weapon ? PlannedPeak * Weapon->Reach : 0.f;
+				const float Vol = FMath::Clamp(0.5f + 0.5f * Tip / 25.f, 0.5f, 1.f);
+				FFCSound::Play2D(this, FString::Printf(TEXT("whoosh_%d"), Idx), 1, Vol, FMath::Lerp(1.25f, 0.8f, TN));
+			}
 			if (AFCPencilCharacter* C = Cast<AFCPencilCharacter>(GetOwner()))  // lunge only during the strike
 				C->LaunchCharacter(FVector((C->bFacingRight ? 1.f : -1.f) * FMath::Lerp(350.f, 150.f, TN), 0.f, 0.f), false, false);
 		}
@@ -320,7 +331,11 @@ void UFCSwingComponent::Step(float h)
 		if (RestIdle > 0.6f) bDownNext = true;  // combo resets after a pause
 		break;
 	case EFCSwingState::Charge:
-		Charge = FMath::Min(1.f, Charge + h / (ChargeTimeRef * FMath::Sqrt(I / ISword)));
+		{
+			const float PrevCh = Charge;
+			Charge = FMath::Min(1.f, Charge + h / (ChargeTimeRef * FMath::Sqrt(I / ISword)));
+			if (PrevCh < 1.f && Charge >= 1.f) FFCSound::PlayOne2D(this, TEXT("charge_full"));
+		}
 		break;
 	case EFCSwingState::Guard:
 		if (GuardPhase == 1) { if (StateTime >= ParryWindowLen()) { GuardPhase = 2; StateTime = 0.f; } }
@@ -340,7 +355,7 @@ void UFCSwingComponent::Step(float h)
 
 void UFCSwingComponent::Sweep(const TArray<FVector>& Prev, const TArray<FVector>& Cur)
 {
-	struct FCand { float Dmg = 0.f, Impact = 0.f; FVector Dir = FVector::ZeroVector; };
+	struct FCand { float Dmg = 0.f, Impact = 0.f; FVector Dir = FVector::ZeroVector, Pt = FVector::ZeroVector; };
 	TMap<AActor*, FCand> Best;
 	FCollisionQueryParams Q(SCENE_QUERY_STAT(FCSwing), false, GetOwner());
 	Q.AddIgnoredActor(Weapon);
@@ -361,23 +376,33 @@ void UFCSwingComponent::Sweep(const TArray<FVector>& Prev, const TArray<FVector>
 			AActor* T = Hit.GetActor();
 			if (!T || !Cast<IFCHittable>(T) || HitActors.Contains(T)) continue;
 			FCand& C = Best.FindOrAdd(T);
-			if (Impact > C.Impact) { C.Impact = Impact; C.Dmg = Dmg; C.Dir = (Cur[i] - Prev[i]).GetSafeNormal(); }
+			if (Impact > C.Impact) { C.Impact = Impact; C.Dmg = Dmg; C.Dir = (Cur[i] - Prev[i]).GetSafeNormal(); C.Pt = Hit.ImpactPoint.IsZero() ? Cur[i] : FVector(Hit.ImpactPoint); }
 		}
 	}
 	for (const TPair<AActor*, FCand>& KV : Best)
 	{
 		HitActors.Add(KV.Key);
-		ApplyHit(KV.Key, KV.Value.Dmg, KV.Value.Impact, KV.Value.Dir);
+		ApplyHit(KV.Key, KV.Value.Dmg, KV.Value.Impact, KV.Value.Dir, KV.Value.Pt);
 	}
 }
 
-void UFCSwingComponent::ApplyHit(AActor* T, float Dmg, float Impact, const FVector& Dir3)
+void UFCSwingComponent::ApplyHit(AActor* T, float Dmg, float Impact, const FVector& Dir3, const FVector& Pt)
 {
 	const int32 Stage = FMath::Min(2, (Impact >= LargeImpact ? 2 : Impact >= MediumImpact ? 1 : 0) + StageBonus);
 	static const TCHAR* StageName[] = { TEXT("small"), TEXT("medium"), TEXT("LARGE") };
 	LastHitText = FString::Printf(TEXT("dmg %.1f  impact %.1f  (%s)"), Dmg, Impact, StageName[Stage]);
 
 	const float Tw = ParryT();
+	{
+		const float Vol = FMath::Clamp(0.7f + 0.3f * Impact / FMath::Max(1.f, LargeImpact), 0.7f, 1.f);
+		const FVector P = Pt.IsNearlyZero() ? T->GetActorLocation() : Pt;
+		if (Stage == 0) FFCSound::PlayAt(this, TEXT("hit_s"), 5, P, Vol, FMath::Lerp(1.3f, 1.0f, Tw));
+		else
+		{
+			FFCSound::PlayAt(this, TEXT("hit_m"), 5, P, Vol, FMath::Lerp(1.15f, 0.95f, Tw));
+			if (Stage == 2) FFCSound::PlayAt(this, TEXT("hit_l_thud"), 5, P, 1.f, 0.85f);
+		}
+	}
 	static const float StageMul[] = { 0.7f, 1.f, 1.3f };
 	bHitThisSwing = true;
 	const FVector Dir2 = FVector(Dir3.X, 0.f, Dir3.Z).GetSafeNormal();

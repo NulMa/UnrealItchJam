@@ -109,7 +109,7 @@ private:
 	float ThetaMin() const;
 	float LowEnd() const;
 	void Sweep(const TArray<FVector>& Prev, const TArray<FVector>& Cur);
-	void ApplyHit(AActor* T, float Dmg, float Impact, const FVector& Dir);
+	void ApplyHit(AActor* T, float Dmg, float Impact, const FVector& Dir, const FVector& Pt = FVector::ZeroVector);
 	void StartTimeFx(float StopTime, bool bSlowMo);
 	bool TimeFxTick(float RealDt);
 	void PlaceWeapon(float ThetaDeg) const;
@@ -129,6 +129,7 @@ private:
 	// Authored swing curve (Windup = anticipation, Swing = strike, Brake = impact hold, Recover)
 	float AnticDur = 0.1f, StrikeDur = 0.08f, HoldDur = 0.08f, RecoverDur = 0.2f;
 	float AnticFrom = 0.f, AnticTo = 0.f, StrikeA = 0.f, StrikeE = 0.f, OvDeg = 0.f, PlannedPeak = 1.f;
+	bool bSlamSwing = false;
 	float PeakOmega = 0.f, StretchCur = 1.f, TrailWide = 0.f;
 	bool bHitThisSwing = false, bHoldExtended = false;
 	TArray<FVector> TrailInner, TrailTip;
