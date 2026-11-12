@@ -9,14 +9,14 @@ eas = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
 src = r'C:/Dev/UnrealItchJam/RawAssets/Props2D'
 tasks = []
 for f in os.listdir(src):
-    if f.endswith('.png') and not unreal.EditorAssetLibrary.does_asset_exist('/Game/FinalCut/Props2D/' + f[:-4]):  # re-import opens the content drawer; skip existing
+    if f.endswith('.png') and unreal.load_asset('/Game/FinalCut/Props2D/' + f[:-4]) is None:  # re-import opens the content drawer; skip existing
         t = unreal.AssetImportTask(); t.filename = os.path.join(src, f); t.destination_path = '/Game/FinalCut/Props2D'
         t.automated = True; t.replace_existing = True; t.save = True; tasks.append(t)
 if tasks: at.import_asset_tasks(tasks)
 
 # 2) card material: masked, lit-looking via emissive (stays in the graded set, gets ink outline)
 mp = '/Game/FinalCut/Materials/M_Card'
-if not EAL.does_asset_exist(mp):
+if unreal.load_asset(mp) is None:  # does_asset_exist can report False for an existing asset after reimports
     m = at.create_asset('M_Card', '/Game/FinalCut/Materials', unreal.Material, unreal.MaterialFactoryNew())
     m.set_editor_property('shading_model', unreal.MaterialShadingModel.MSM_UNLIT)
     m.set_editor_property('blend_mode', unreal.BlendMode.BLEND_MASKED)
@@ -34,7 +34,7 @@ base = unreal.load_asset(mp)
 
 def mi(name, tex, bright):
     p = '/Game/FinalCut/Materials/' + name
-    x = unreal.load_asset(p) if EAL.does_asset_exist(p) else at.create_asset(name, '/Game/FinalCut/Materials', unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
+    x = unreal.load_asset(p) or at.create_asset(name, '/Game/FinalCut/Materials', unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
     x.set_editor_property('parent', base)
     MEL.set_material_instance_texture_parameter_value(x, 'Tex', unreal.load_asset('/Game/FinalCut/Props2D/' + tex))
     MEL.set_material_instance_scalar_parameter_value(x, 'Bright', bright)
@@ -86,14 +86,19 @@ if THEME == 'madang':
 for x in (range(-3400, 5600, 2000) if THEME == 'neko' else ()):
     card(M_AU, x, 1350, -205, 2000, 390, folder='Dressing/Cards')
 
-# ghost light: bare bulb on a stand, down-stage left (the traditional theatre safety light)
-cyl = unreal.load_asset('/Engine/BasicShapes/Cylinder'); sph = unreal.load_asset('/Engine/BasicShapes/Sphere')
-FGm = unreal.load_asset('/Game/FinalCut/Materials/MI_Toon_Foreground')
-stand = eas.spawn_actor_from_object(cyl, unreal.Vector(-1650, 220, 90), unreal.Rotator(0, 0, 0)); stand.set_actor_scale3d(unreal.Vector(0.06, 0.06, 1.8))
-stand.static_mesh_component.set_material(0, FGm); stand.set_folder_path('Dressing/Cards'); stand.static_mesh_component.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION)
-bulb = eas.spawn_actor_from_object(sph, unreal.Vector(-1650, 220, 190), unreal.Rotator(0, 0, 0)); bulb.set_actor_scale3d(unreal.Vector(0.22, 0.22, 0.28))
-bulb.set_folder_path('Dressing/Cards'); bulb.static_mesh_component.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION)
-bm = mi('MI_Card_Bulb', 'T_Ticket', 3.0)   # bright warm emissive (uses ticket paper tone)
-bulb.static_mesh_component.set_material(0, bm)
+# ghost light: bare bulb on a tall stand at centre stage, behind the play plane - the theatre's safety light, left on
+# when the stage is dark. Backstage rehearsal map only (it is what the stage looks like before the show).
+if THEME == 'backstage':
+    cyl = unreal.load_asset('/Engine/BasicShapes/Cylinder'); sph = unreal.load_asset('/Engine/BasicShapes/Sphere')
+    FGm = unreal.load_asset('/Game/FinalCut/Materials/MI_Toon_Ink')
+    GX, GY = 250, -260
+    stand = eas.spawn_actor_from_object(cyl, unreal.Vector(GX, GY, 130), unreal.Rotator(0, 0, 0)); stand.set_actor_scale3d(unreal.Vector(0.08, 0.08, 2.6))
+    gbase = eas.spawn_actor_from_object(cyl, unreal.Vector(GX, GY, 6), unreal.Rotator(0, 0, 0)); gbase.set_actor_scale3d(unreal.Vector(0.7, 0.7, 0.12))
+    cage = eas.spawn_actor_from_object(sph, unreal.Vector(GX, GY, 285), unreal.Rotator(0, 0, 0)); cage.set_actor_scale3d(unreal.Vector(0.42, 0.42, 0.5))
+    for a2 in (stand, gbase, cage):
+        a2.static_mesh_component.set_material(0, FGm); a2.set_folder_path('Dressing/Cards'); a2.static_mesh_component.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION)
+    bulb = eas.spawn_actor_from_object(sph, unreal.Vector(GX, GY + 25, 285), unreal.Rotator(0, 0, 0)); bulb.set_actor_scale3d(unreal.Vector(0.3, 0.3, 0.38))
+    bulb.set_folder_path('Dressing/Cards'); bulb.static_mesh_component.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION)
+    bulb.static_mesh_component.set_material(0, mi('MI_Card_Bulb', 'T_Ticket', 4.0))
 unreal.get_editor_subsystem(unreal.LevelEditorSubsystem).save_current_level()
 print('cards placed')
