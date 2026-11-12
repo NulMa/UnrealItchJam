@@ -13,6 +13,8 @@
 |---|---|---|---|
 | Impact Sounds, Interface Sounds | Kenney (kenney.nl) | CC0 | 타격·패링·피격·착지·UI 효과음 |
 | 휘두름 효과음(whoosh_0~2) | 자체 합성(ffmpeg 노이즈) | 자체 제작 | 스윙 |
+| 세트 소품 16종(묘지 울타리·비석·무덤·고목·영혼 랜턴·커튼 베이·비계·조명 마스트·모래주머니·케이블 드럼·접이식 의자·마이크 스탠드·사다리·화물) | Polyfork (polyfork.dev) | 무료 모델(표기 의무 없음, 메시 CC BY 4.0) | Nekormancer 세트·촬영장 |
+| Gochi Hand, Patrick Hand, Silkscreen | Google Fonts | SIL OFL 1.1 | UI 폰트 |
 | UE TopDown 템플릿, Level Prototyping, Mannequin | Epic Games | UE EULA | 프로토타입(교체 예정) |
 
 ## 잼 전 제작물 신고

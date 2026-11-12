@@ -10,3 +10,6 @@
 - 11/12 런타임에 Texture->GetSizeX()는 스트리밍된 밉 크기, 에디터 비동기 텍스처 컴파일 중엔 32×32 플레이스홀더. 스프라이트 크기 계산 전 FTextureCompilingManager::FinishCompilation + GetSurfaceWidth, 스프라이트는 NeverStream.
 - 11/12 TopDown 템플릿 맵은 월드 세팅 GameMode 오버라이드가 있어 프로젝트 GameMode가 무시됨 → 새 맵(Lvl_Spike) 생성.
 - 11/12 MCP Python 테스트: asyncio.sleep(작은 값)은 게임 프레임과 맞지 않음(루프가 한 프레임에 수천 번 돔). 게임 타이밍은 GameplayStatics.get_real_time_seconds로 폴링. 패링 3/3 성공 검증.
+- 11/12 Polyfork GLB는 파츠별로 여러 StaticMesh로 들어옴 → Blender 백그라운드로 join 후 재export(merge_glb.py)하면 소품 1개 = 메시 1개. Interchange는 /<이름>/StaticMeshes/ 하위 폴더에 생성.
+- 11/12 PP 외곽선: Custom 노드에서 SceneTextureLookup(uv, 1=SceneDepth / 14=PostProcessInput0) 쓰려면 그래프에 SceneTexture 노드가 있어야 함. 오프스크린 Capture에는 PP 블렌더블이 안 보일 수 있으니 게임 뷰포트로 확인.
+- 11/12 LiveCoding.Compile 콘솔 명령은 결과 로그가 안 남아 대기 판정 불가 → 전체 빌드가 확실.
