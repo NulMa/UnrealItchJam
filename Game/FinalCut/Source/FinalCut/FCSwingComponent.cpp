@@ -483,7 +483,7 @@ FFCSwingPlan UFCSwingComponent::PlanFrontSwing(float InInertia, float InReach) c
 	const float Pull = FMath::Lerp(8.f, 14.f, Tt);
 	const float ATo = FMath::Max(HighAngleDeg + Pull, TMin);
 	const float Travel = FMath::Max(0.f, FMath::Abs(ATo - Low) - Pull * 1.5f);
-	P.T = Tt;
+	P.T = Tt; P.AngStart = ATo; P.AngEnd = Low;
 	P.Antic = FMath::Lerp(0.04f, 0.15f, Tt) + Travel / 110.f * FMath::Lerp(0.07f, 0.20f, Tt);
 	P.Strike = FMath::Lerp(0.05f, 0.13f, Tt);
 	P.Hold = FMath::Lerp(0.06f, 0.12f, Tt);

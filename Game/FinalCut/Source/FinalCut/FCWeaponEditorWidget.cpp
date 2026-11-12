@@ -1,6 +1,8 @@
 #include "FCWeaponEditorWidget.h"
 #include "FCPencilCharacter.h"
 #include "FCSwingComponent.h"
+#include "FCUIStyle.h"
+#include "FCUIPaint.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
@@ -20,19 +22,22 @@
 #include "Widgets/SLeafWidget.h"
 #include "InputCoreTypes.h"
 
+using namespace FCUI;
+
 namespace
 {
-	const FLinearColor ColText(0.92f, 0.92f, 0.92f), ColDim(0.6f, 0.6f, 0.6f), ColAccent(1.f, 0.55f, 0.1f);
 	const TCHAR* SlotName = TEXT("WeaponPresets");
 
+	/** Heatmap ramp inside the palette: weak = muted gray-blue, strong = accent. */
 	FLinearColor HeatColor(float t)
 	{
-		const FLinearColor Blue(0.05f, 0.25f, 1.f), Yellow(1.f, 0.85f, 0.05f), Red(1.f, 0.05f, 0.03f);
-		return t < 0.5f ? FMath::Lerp(Blue, Yellow, t * 2.f) : FMath::Lerp(Yellow, Red, (t - 0.5f) * 2.f);
+		static const FLinearColor Weak = FLinearColor::FromSRGBColor(FColor(0x6A, 0x72, 0x82));
+		return FMath::Lerp(Weak, ColAccent, FMath::Clamp(t, 0.f, 1.f));
 	}
+	FLinearColor Srgb(uint8 R, uint8 G, uint8 B) { return FLinearColor::FromSRGBColor(FColor(R, G, B)); }
 }
 
-// ---------------------------------------------------------------- Slate grid
+// ---------------------------------------------------------------- Slate grid (graph paper)
 class SFCWeaponGrid : public SLeafWidget
 {
 public:
@@ -42,7 +47,7 @@ public:
 
 	void Construct(const FArguments& A) { Editor = A._Editor; }
 
-	virtual FVector2D ComputeDesiredSize(float) const override { return FVector2D(UFCWeaponEditorWidget::N * UFCWeaponEditorWidget::CellPx); }
+	virtual FVector2D ComputeDesiredSize(float) const override { return FVector2D(UFCWeaponEditorWidget::N * UFCWeaponEditorWidget::CellPx, UFCWeaponEditorWidget::N * UFCWeaponEditorWidget::CellPx + UFCWeaponEditorWidget::LegendPx); }
 	virtual bool SupportsKeyboardFocus() const override { return false; }
 
 	virtual FReply OnMouseButtonDown(const FGeometry& G, const FPointerEvent& E) override
@@ -72,63 +77,73 @@ public:
 	{
 		UFCWeaponEditorWidget* E = Editor.Get();
 		if (!E) return LayerId;
-		static const FSlateColorBrush White(FLinearColor::White);
+		FPainter P{ G, Out, LayerId };
 		const int32 N = UFCWeaponEditorWidget::N;
 		const float C = UFCWeaponEditorWidget::CellPx;
-		auto Box = [&](float x, float y, float w, float h, const FLinearColor& Col, int32 L)
-		{
-			FSlateDrawElement::MakeBox(Out, L, G.ToPaintGeometry(FVector2f(w, h), FSlateLayoutTransform(FVector2f(x, y))), &White, ESlateDrawEffect::None, Col);
-		};
-		auto Lines = [&](const TArray<FVector2f>& P, const FLinearColor& Col, float Th, int32 L)
-		{
-			FSlateDrawElement::MakeLines(Out, L, G.ToPaintGeometry(), P, ESlateDrawEffect::None, Col, true, Th);
-		};
-		static const FLinearColor Base[4] = { FLinearColor::Black, FLinearColor(0.95f, 0.95f, 0.95f), FLinearColor(0.55f, 0.55f, 0.55f), FLinearColor(0.10f, 0.10f, 0.16f) };
+		const float Full = N * C;
 
-		for (int32 y = 0; y < N; ++y)
-			for (int32 x = 0; x < N; ++x)
-			{
-				const bool Odd = ((x + y) & 1) != 0;
-				Box(x * C, y * C, C, C, Odd ? FLinearColor(0.085f, 0.085f, 0.09f) : FLinearColor(0.12f, 0.12f, 0.125f), LayerId);
-			}
+		// graph paper: dark sheet, light-gray rules, heavier every 4th line
+		P.Box(0, 0, Full, Full, Srgb(0x1B, 0x1B, 0x21));
+		for (int32 i = 0; i <= N; ++i)
+		{
+			const FLinearColor Col = WithA(ColGrayLt, (i % 4 == 0) ? 0.55f : 0.22f);
+			P.Box(i * C - 0.5f, 0, 1.f, Full, Col);
+			P.Box(0, i * C - 0.5f, Full, 1.f, Col);
+		}
+		P.Frame(-1, -1, Full + 2, Full + 2, 1.f, ColGrayLt);
+
+		static const FLinearColor Base[4] = { FLinearColor::Black, ColLine, ColGrayLt, FLinearColor::Black };
 		for (int32 y = 0; y < N; ++y)
 			for (int32 x = 0; x < N; ++x)
 			{
 				const uint8 V = E->GetCell(x, y);
 				if (!V) continue;
 				FLinearColor Col = Base[V];
-				if (V == 3) Box(x * C + 1, y * C + 1, C - 2, C - 2, FLinearColor(0.35f, 0.35f, 0.45f), LayerId + 1);
-				if (E->ShowHeat()) Col = FMath::Lerp(Col, HeatColor(E->GetHeatT(x, y)), 0.85f);
-				Box(x * C + 2, y * C + 2, C - 4, C - 4, Col, LayerId + 2);
+				if (E->ShowHeat()) Col = FMath::Lerp(Col, HeatColor(E->GetHeatT(x, y)), V == 3 ? 0.9f : 0.85f);
+				if (V == 3) P.Box(x * C + 2, y * C + 2, C - 4, C - 4, ColLine);  // 1 px white border on black dots
+				const float In = V == 3 ? 3.f : 2.f;
+				P.Box(x * C + In, y * C + In, C - 2 * In, C - 2 * In, Col);
 			}
 		// Handle marker
 		const FIntPoint H = E->GetHandle();
-		if (H.X >= 0) Box(H.Y * C + 6, H.X * C + 6, C - 12, C - 12, ColAccent, LayerId + 3);
-		// Disconnected: red X
+		if (H.X >= 0) P.Box(H.Y * C + 6, H.X * C + 6, C - 12, C - 12, ColAccent);
+		// Disconnected: accent X
 		for (int32 y = 0; y < N; ++y)
 			for (int32 x = 0; x < N; ++x)
 				if (E->IsDisconnected(x, y))
 				{
-					const FLinearColor Red(1.f, 0.1f, 0.1f);
-					Lines({ FVector2f(x * C + 3, y * C + 3), FVector2f((x + 1) * C - 3, (y + 1) * C - 3) }, Red, 2.f, LayerId + 4);
-					Lines({ FVector2f((x + 1) * C - 3, y * C + 3), FVector2f(x * C + 3, (y + 1) * C - 3) }, Red, 2.f, LayerId + 4);
+					P.Line(FVector2f(x * C + 3, y * C + 3), FVector2f((x + 1) * C - 3, (y + 1) * C - 3), ColAccent, 2.f);
+					P.Line(FVector2f((x + 1) * C - 3, y * C + 3), FVector2f(x * C + 3, (y + 1) * C - 3), ColAccent, 2.f);
 				}
-		// Centre of mass: circle
+		// Centre of mass: cyan circle
 		FVector2D COM;
 		if (E->GetCOMCell(COM))
 		{
 			TArray<FVector2f> Ring;
-			const FVector2f Ctr(COM.X * C, COM.Y * C);
+			const FVector2f Ctr((float)COM.X * C, (float)COM.Y * C);
 			for (int32 i = 0; i <= 24; ++i)
 			{
 				const float A = i * (UE_TWO_PI / 24.f);
 				Ring.Add(Ctr + FVector2f(FMath::Cos(A), FMath::Sin(A)) * 7.f);
 			}
-			Lines(Ring, FLinearColor(0.3f, 1.f, 0.4f), 2.f, LayerId + 5);
-			Lines({ Ctr + FVector2f(-3, 0), Ctr + FVector2f(3, 0) }, FLinearColor(0.3f, 1.f, 0.4f), 1.5f, LayerId + 5);
-			Lines({ Ctr + FVector2f(0, -3), Ctr + FVector2f(0, 3) }, FLinearColor(0.3f, 1.f, 0.4f), 1.5f, LayerId + 5);
+			P.Polyline(Ring, ColCyan, 2.f);
+			P.Line(Ctr + FVector2f(-3, 0), Ctr + FVector2f(3, 0), ColCyan, 1.5f);
+			P.Line(Ctr + FVector2f(0, -3), Ctr + FVector2f(0, 3), ColCyan, 1.5f);
 		}
-		return LayerId + 6;
+
+		// Heat legend under the grid
+		const float LY = Full + 6.f;
+		const FSlateFontInfo F = Font(EFont::Body, 16);
+		if (E->ShowHeat())
+		{
+			P.Text(TEXT("weak"), F, FVector2f(0, LY), ColGrayLt, FVector2f(0, 0));
+			const float GX = 44.f; const int32 Steps = 16;
+			for (int32 i = 0; i < Steps; ++i) P.Box(GX + i * 7.f, LY + 4.f, 7.f, 12.f, HeatColor((float)i / (Steps - 1)));
+			P.Text(TEXT("strong"), F, FVector2f(GX + Steps * 7.f + 8.f, LY), ColGrayLt, FVector2f(0, 0));
+			P.Text(TEXT("(nominal front swing damage)"), Font(EFont::Body, 14), FVector2f(Full, LY + 1.f), WithA(ColGrayLt, 0.7f), FVector2f(1, 0));
+		}
+		else P.Text(TEXT("damage heatmap off"), F, FVector2f(0, LY), WithA(ColGrayLt, 0.7f), FVector2f(0, 0));
+		return P.Layer + 1;
 	}
 
 private:
@@ -154,6 +169,147 @@ void UFCWeaponGridWidget::ReleaseSlateResources(bool bReleaseChildren)
 	Super::ReleaseSlateResources(bReleaseChildren);
 }
 
+// ---------------------------------------------------------------- Slate stat bars
+class SFCStatBars : public SLeafWidget
+{
+public:
+	SLATE_BEGIN_ARGS(SFCStatBars) {}
+		SLATE_ARGUMENT(TWeakObjectPtr<UFCWeaponEditorWidget>, Editor)
+	SLATE_END_ARGS()
+
+	void Construct(const FArguments& A) { Editor = A._Editor; }
+	static constexpr float Width = 390.f, RowH = 38.f;
+	virtual FVector2D ComputeDesiredSize(float) const override { return FVector2D(Width, RowH * 4 + 4); }
+
+	virtual int32 OnPaint(const FPaintArgs& Args, const FGeometry& G, const FSlateRect& Clip, FSlateWindowElementList& Out, int32 LayerId, const FWidgetStyle& Style, bool bParentEnabled) const override
+	{
+		UFCWeaponEditorWidget* E = Editor.Get();
+		if (!E) return LayerId;
+		FPainter P{ G, Out, LayerId };
+		static const TCHAR* Labels[4] = { TEXT("SPEED"), TEXT("POWER"), TEXT("REACH"), TEXT("WEIGHT") };
+		const bool bStats = E->HasStats();
+		const float BarX = 92.f, BarW = 190.f, BarH = 14.f;
+		for (int32 i = 0; i < 4; ++i)
+		{
+			const float y = i * RowH;
+			P.Text(Labels[i], Font(EFont::Body, 22), FVector2f(0, y + 3), ColLine, FVector2f(0, 0));
+			P.Box(BarX, y + 11, BarW, BarH, ColGrayDk);
+			if (!bStats && i != 3) continue;
+			const float V = FMath::Clamp(E->GetStatV(i), 0.f, 1.f);
+			const bool bOver = i == 3 && E->IsOverWeight();
+			P.Box(BarX, y + 11, BarW * V, BarH, bOver ? ColAccent : ColLine);
+			if (E->HasDelta())
+			{
+				const float Base = FMath::Clamp(V - E->GetStatD(i), 0.f, 1.f);
+				P.Box(BarX + BarW * Base - 1.f, y + 7, 2.f, BarH + 8, ColGrayLt);  // tick: equipped weapon
+				const float D10 = E->GetStatD(i) * 10.f;
+				if (FMath::Abs(D10) >= 0.05f)
+				{
+					const bool bUp = D10 > 0.f;
+					const bool bGood = (i == 3) ? !bUp : bUp;  // lighter weight is the "good" direction
+					const FLinearColor Col = bGood ? ColCyan : ColGrayLt;
+					P.Tri(BarX + BarW + 20.f, y + 13, 12.f, bUp, Col);
+					P.Text(FString::Printf(TEXT("%.1f"), FMath::Abs(D10)), Font(EFont::Pixel, 14), FVector2f(BarX + BarW + 32.f, y + 12), Col, FVector2f(0, 0));
+				}
+			}
+		}
+		return P.Layer + 1;
+	}
+private:
+	TWeakObjectPtr<UFCWeaponEditorWidget> Editor;
+};
+
+TSharedRef<SWidget> UFCStatBarsWidget::RebuildWidget()
+{
+	TSharedRef<SFCStatBars> W = SNew(SFCStatBars).Editor(Editor);
+	TWeakObjectPtr<UFCWeaponEditorWidget> E = Editor;
+	W->SetToolTipText(TAttribute<FText>::CreateLambda([E]() { return E.IsValid() ? FText::FromString(E->GetRawStats()) : FText::GetEmpty(); }));
+	return W;
+}
+
+// ---------------------------------------------------------------- Slate weapon preview
+class SFCWeaponPreview : public SLeafWidget
+{
+public:
+	SLATE_BEGIN_ARGS(SFCWeaponPreview) {}
+		SLATE_ARGUMENT(TWeakObjectPtr<UFCWeaponEditorWidget>, Editor)
+	SLATE_END_ARGS()
+
+	void Construct(const FArguments& A) { Editor = A._Editor; }
+	virtual FVector2D ComputeDesiredSize(float) const override { return FVector2D(390.f, 210.f); }
+
+	virtual int32 OnPaint(const FPaintArgs& Args, const FGeometry& G, const FSlateRect& Clip, FSlateWindowElementList& Out, int32 LayerId, const FWidgetStyle& Style, bool bParentEnabled) const override
+	{
+		UFCWeaponEditorWidget* E = Editor.Get();
+		if (!E) return LayerId;
+		FPainter P{ G, Out, LayerId };
+		const FVector2f Sz = G.GetLocalSize();
+		P.Box(0, 0, Sz.X, Sz.Y, Srgb(0x1B, 0x1B, 0x21));
+		P.Frame(0, 0, Sz.X, Sz.Y, 1.f, ColGrayDk);
+		P.Text(TEXT("PREVIEW"), Font(EFont::Body, 14), FVector2f(8, 4), ColGrayLt, FVector2f(0, 0));
+		if (!E->HasStats() || E->GetPreviewCells().Num() == 0)
+		{
+			P.Text(TEXT("place a handle to preview the swing"), Font(EFont::Body, 18), Sz * 0.5f, ColGrayLt, FVector2f(0.5f, 0.5f));
+			return P.Layer + 1;
+		}
+		const FFCSwingPlan& Pl = E->GetPlan();
+		const float R = FMath::Max(E->GetPreviewReachCm(), 25.f);
+		const float HX = 62.f, HY = Sz.Y * 0.72f;
+		const float Scale = FMath::Clamp(FMath::Min3((Sz.X - HX - 14.f) / R, (HY - 26.f) / R, (Sz.Y - HY - 8.f) / (R * 0.55f)), 0.25f, 3.f);
+		const float CellPxSz = FMath::Max(2.f, E->GetPreviewCellCm() * Scale);
+
+		// sweep arc
+		{
+			TArray<FVector2f> Arc;
+			for (int32 i = 0; i <= 20; ++i)
+			{
+				const float A = FMath::DegreesToRadians(FMath::Lerp(Pl.AngStart, Pl.AngEnd, i / 20.f));
+				Arc.Add(FVector2f(HX + FMath::Cos(A) * R * Scale, HY - FMath::Sin(A) * R * Scale));
+			}
+			P.Polyline(Arc, WithA(ColGrayLt, 0.45f), 1.5f);
+		}
+
+		auto DrawPose = [&](float AngDeg, float Alpha, bool bLive)
+		{
+			const float Th = FMath::DegreesToRadians(AngDeg), Cs = FMath::Cos(Th), Sn = FMath::Sin(Th);
+			for (const FFCPreviewCell& C : E->GetPreviewCells())
+			{
+				const float X = C.P.X * Cs - C.P.Y * Sn, Z = C.P.X * Sn + C.P.Y * Cs;
+				FLinearColor Col = bLive ? (C.V == 1 ? ColLine : (C.V == 2 ? ColGrayLt : Srgb(0x2A, 0x2A, 0x30))) : ColGrayLt;
+				P.RotBox(HX + X * Scale, HY - Z * Scale, CellPxSz + 0.6f, CellPxSz + 0.6f, -Th, WithA(Col, Alpha));
+			}
+		};
+		// ghosted poses along the strike arc: later poses are stronger
+		for (int32 k = 0; k < 5; ++k)
+		{
+			const float u = k / 4.f;
+			DrawPose(FMath::Lerp(Pl.AngStart, Pl.AngEnd, u), 0.10f + 0.14f * u, false);
+		}
+		// live loop (slowed 3x so weight differences are visible)
+		const float TS = 3.f, Rest = 80.f;
+		const float A = Pl.Antic * TS, S = Pl.Strike * TS, Hd = Pl.Hold * TS, Rc = Pl.Recover * TS, Pause = 0.35f;
+		const float Cycle = A + S + Hd + Rc + Pause;
+		const float t = (float)FMath::Fmod(FPlatformTime::Seconds(), (double)Cycle);
+		float Ang = Rest;
+		if (t < A) Ang = FMath::Lerp(Rest, Pl.AngStart, EaseOut(t / FMath::Max(A, 0.001f)));
+		else if (t < A + S) Ang = FMath::Lerp(Pl.AngStart, Pl.AngEnd, FMath::Pow((t - A) / FMath::Max(S, 0.001f), 2.2f));
+		else if (t < A + S + Hd) Ang = Pl.AngEnd;
+		else if (t < A + S + Hd + Rc) { const float u = (t - A - S - Hd) / FMath::Max(Rc, 0.001f); Ang = FMath::Lerp(Pl.AngEnd, Rest, u * u * (3.f - 2.f * u)); }
+		DrawPose(Ang, 1.f, true);
+		P.Dot(HX, HY, 7.f, ColLine);
+		return P.Layer + 1;
+	}
+private:
+	TWeakObjectPtr<UFCWeaponEditorWidget> Editor;
+};
+
+TSharedRef<SWidget> UFCWeaponPreviewWidget::RebuildWidget()
+{
+	TSharedRef<SFCWeaponPreview> W = SNew(SFCWeaponPreview).Editor(Editor);
+	W->ForceVolatile(true);  // repaint every frame (animation, also while the game is paused)
+	return W;
+}
+
 // ---------------------------------------------------------------- Editor widget
 bool UFCWeaponEditorWidget::Initialize()
 {
@@ -169,20 +325,35 @@ bool UFCWeaponEditorWidget::Initialize()
 	return bRes;
 }
 
-UTextBlock* UFCWeaponEditorWidget::MakeText(const FString& S, int32 Size, const FLinearColor& C)
+UTextBlock* UFCWeaponEditorWidget::MakeText(const FString& S, int32 Size, const FLinearColor& C, bool bTitle)
 {
 	UTextBlock* T = WidgetTree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
 	T->SetText(FText::FromString(S));
-	T->SetFont(FCoreStyle::GetDefaultFontStyle("Regular", Size));
+	T->SetFont(Font(bTitle ? EFont::Title : EFont::Body, Size));
 	T->SetColorAndOpacity(FSlateColor(C));
 	return T;
+}
+
+void UFCWeaponEditorWidget::StyleBtn(UButton* B, bool bSelected) const
+{
+	if (!B) return;
+	auto Br = [](const FLinearColor& C) { FSlateBrush Bsh; Bsh.DrawAs = ESlateBrushDrawType::Image; Bsh.TintColor = FSlateColor(C); return Bsh; };
+	FButtonStyle St;
+	St.SetNormal(Br(bSelected ? ColAccent : ColGrayDk));
+	St.SetHovered(Br(bSelected ? Srgb(0xFF, 0x7E, 0x4D) : Srgb(0x56, 0x56, 0x5E)));
+	St.SetPressed(Br(bSelected ? Srgb(0xCC, 0x46, 0x18) : Srgb(0x2A, 0x2A, 0x2F)));
+	St.SetDisabled(Br(Srgb(0x22, 0x22, 0x26)));
+	St.SetNormalPadding(FMargin(12.f, 4.f, 12.f, 4.f));
+	St.SetPressedPadding(FMargin(12.f, 5.f, 12.f, 3.f));
+	B->SetStyle(St);
+	B->SetBackgroundColor(FLinearColor::White);
 }
 
 UButton* UFCWeaponEditorWidget::MakeBtn(const TCHAR* Label, UTextBlock** OutText)
 {
 	UButton* B = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass());
-	B->SetBackgroundColor(FLinearColor(0.35f, 0.35f, 0.38f, 1.f));
-	UTextBlock* T = MakeText(Label, 13, ColText);
+	StyleBtn(B, false);
+	UTextBlock* T = MakeText(Label, 18, ColLine);
 	B->SetContent(T);
 	if (OutText) *OutText = T;
 	return B;
@@ -197,17 +368,29 @@ void UFCWeaponEditorWidget::BuildLayout()
 	FSlateBrush Solid; Solid.DrawAs = ESlateBrushDrawType::Image; Solid.TintColor = FSlateColor(FLinearColor::White);
 
 	UBorder* Dim = WT->ConstructWidget<UBorder>(UBorder::StaticClass());
-	Dim->SetBrush(Solid); Dim->SetBrushColor(FLinearColor(0.f, 0.f, 0.f, 0.5f));
+	Dim->SetBrush(Solid); Dim->SetBrushColor(FLinearColor(0.f, 0.f, 0.f, 0.6f));
 	if (UCanvasPanelSlot* S = Root->AddChildToCanvas(Dim)) { S->SetAnchors(FAnchors(0, 0, 1, 1)); S->SetOffsets(FMargin(0)); }
 
+	// panel = 2px light outline around a near-black sheet
+	UBorder* Outline = WT->ConstructWidget<UBorder>(UBorder::StaticClass());
+	Outline->SetBrush(Solid); Outline->SetBrushColor(ColGrayLt);
+	Outline->SetPadding(FMargin(2.f));
+	if (UCanvasPanelSlot* S = Root->AddChildToCanvas(Outline)) { S->SetAnchors(FAnchors(0.5f, 0.5f)); S->SetAlignment(FVector2D(0.5f, 0.5f)); S->SetAutoSize(true); S->SetPosition(FVector2D::ZeroVector); }
 	UBorder* Panel = WT->ConstructWidget<UBorder>(UBorder::StaticClass());
-	Panel->SetBrush(Solid); Panel->SetBrushColor(FLinearColor(0.06f, 0.06f, 0.06f, 0.95f));
-	Panel->SetPadding(FMargin(14.f));
-	if (UCanvasPanelSlot* S = Root->AddChildToCanvas(Panel)) { S->SetAnchors(FAnchors(0.5f, 0.5f)); S->SetAlignment(FVector2D(0.5f, 0.5f)); S->SetAutoSize(true); S->SetPosition(FVector2D::ZeroVector); }
+	Panel->SetBrush(Solid); Panel->SetBrushColor(ColBg);
+	Panel->SetPadding(FMargin(20.f, 14.f, 20.f, 16.f));
+	Outline->SetContent(Panel);
 
 	UVerticalBox* Main = WT->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
 	Panel->SetContent(Main);
-	Main->AddChildToVerticalBox(MakeText(TEXT("EDITING ROOM   (Tab/Esc: close without applying)   LMB paint  RMB erase  Ctrl+Z undo"), 15, ColText));
+
+	UHorizontalBox* TitleRow = WT->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
+	Main->AddChildToVerticalBox(TitleRow);
+	TitleRow->AddChildToHorizontalBox(MakeText(TEXT("EDITING ROOM"), 44, ColLine, true));
+	{
+		UTextBlock* Hint = MakeText(TEXT("Tab / Esc: close without applying      LMB paint   RMB erase   Ctrl+Z undo"), 16, ColGrayLt);
+		if (UHorizontalBoxSlot* S = TitleRow->AddChildToHorizontalBox(Hint)) { S->SetPadding(FMargin(24, 0, 0, 8)); S->SetVerticalAlignment(VAlign_Bottom); }
+	}
 
 	UHorizontalBox* Cols = WT->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
 	if (UVerticalBoxSlot* S = Main->AddChildToVerticalBox(Cols)) S->SetPadding(FMargin(0, 8, 0, 0));
@@ -227,11 +410,11 @@ void UFCWeaponEditorWidget::BuildLayout()
 	FC_ADD_BTN(BrushRow, "Handle", OnHandle, BrushBtns[4] = B_);
 
 	USizeBox* GridBox = WT->ConstructWidget<USizeBox>(USizeBox::StaticClass());
-	GridBox->SetWidthOverride(N * CellPx); GridBox->SetHeightOverride(N * CellPx);
+	GridBox->SetWidthOverride(N * CellPx); GridBox->SetHeightOverride(N * CellPx + LegendPx);
 	UFCWeaponGridWidget* Grid = WT->ConstructWidget<UFCWeaponGridWidget>(UFCWeaponGridWidget::StaticClass());
 	Grid->Editor = this;
 	GridBox->SetContent(Grid);
-	if (UVerticalBoxSlot* S = Left->AddChildToVerticalBox(GridBox)) S->SetPadding(FMargin(2, 6, 2, 6));
+	if (UVerticalBoxSlot* S = Left->AddChildToVerticalBox(GridBox)) S->SetPadding(FMargin(2, 8, 2, 6));
 
 	UHorizontalBox* ToolRow = WT->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
 	Left->AddChildToVerticalBox(ToolRow);
@@ -239,32 +422,39 @@ void UFCWeaponEditorWidget::BuildLayout()
 	FC_ADD_BTN(ToolRow, "Clear", OnClear, (void)0);
 	FC_ADD_BTN(ToolRow, "Heatmap", OnHeat, HeatBtn = B_);
 
-	// Right column: stats, constraints, presets
+	// Right column: bars, raw line, preview, constraints, presets
 	UVerticalBox* Right = WT->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
 	USizeBox* RBox = WT->ConstructWidget<USizeBox>(USizeBox::StaticClass());
-	RBox->SetWidthOverride(330.f);
+	RBox->SetWidthOverride(390.f);
 	RBox->SetContent(Right);
-	if (UHorizontalBoxSlot* S = Cols->AddChildToHorizontalBox(RBox)) S->SetPadding(FMargin(16, 0, 0, 0));
+	if (UHorizontalBoxSlot* S = Cols->AddChildToHorizontalBox(RBox)) S->SetPadding(FMargin(28, 0, 0, 0));
 
-	StatsText = MakeText(TEXT(""), 13, ColText);
-	Right->AddChildToVerticalBox(StatsText);
-	LegendText = MakeText(TEXT(""), 12, ColDim);
-	if (UVerticalBoxSlot* S = Right->AddChildToVerticalBox(LegendText)) S->SetPadding(FMargin(0, 6, 0, 0));
-	ConstraintText = MakeText(TEXT(""), 13, ColDim);
+	UFCStatBarsWidget* Bars = WT->ConstructWidget<UFCStatBarsWidget>(UFCStatBarsWidget::StaticClass());
+	Bars->Editor = this;
+	if (UVerticalBoxSlot* S = Right->AddChildToVerticalBox(Bars)) S->SetPadding(FMargin(0, 6, 0, 0));
+	StatsText = MakeText(TEXT(""), 14, ColGrayLt);
+	StatsText->SetAutoWrapText(true);
+	if (UVerticalBoxSlot* S = Right->AddChildToVerticalBox(StatsText)) S->SetPadding(FMargin(0, 2, 0, 8));
+
+	UFCWeaponPreviewWidget* Prev = WT->ConstructWidget<UFCWeaponPreviewWidget>(UFCWeaponPreviewWidget::StaticClass());
+	Prev->Editor = this;
+	Right->AddChildToVerticalBox(Prev);
+
+	ConstraintText = MakeText(TEXT(""), 18, ColGrayLt);
 	ConstraintText->SetAutoWrapText(true);
 	if (UVerticalBoxSlot* S = Right->AddChildToVerticalBox(ConstraintText)) S->SetPadding(FMargin(0, 8, 0, 8));
 
-	Right->AddChildToVerticalBox(MakeText(TEXT("Presets"), 13, ColDim));
+	Right->AddChildToVerticalBox(MakeText(TEXT("Presets"), 16, ColGrayLt));
 	UHorizontalBox* SlotRow = WT->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
 	Right->AddChildToVerticalBox(SlotRow);
 	SlotBtns.SetNum(5);
-	FC_ADD_BTN(SlotRow, "Slot 1", OnSlot1, SlotBtns[0] = B_);
-	FC_ADD_BTN(SlotRow, "Slot 2", OnSlot2, SlotBtns[1] = B_);
-	FC_ADD_BTN(SlotRow, "Slot 3", OnSlot3, SlotBtns[2] = B_);
-	FC_ADD_BTN(SlotRow, "Slot 4", OnSlot4, SlotBtns[3] = B_);
-	FC_ADD_BTN(SlotRow, "Slot 5", OnSlot5, SlotBtns[4] = B_);
+	FC_ADD_BTN(SlotRow, "1", OnSlot1, SlotBtns[0] = B_);
+	FC_ADD_BTN(SlotRow, "2", OnSlot2, SlotBtns[1] = B_);
+	FC_ADD_BTN(SlotRow, "3", OnSlot3, SlotBtns[2] = B_);
+	FC_ADD_BTN(SlotRow, "4", OnSlot4, SlotBtns[3] = B_);
+	FC_ADD_BTN(SlotRow, "5", OnSlot5, SlotBtns[4] = B_);
 	UHorizontalBox* ActRow = WT->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
-	Right->AddChildToVerticalBox(ActRow);
+	if (UVerticalBoxSlot* S = Right->AddChildToVerticalBox(ActRow)) S->SetPadding(FMargin(0, 6, 0, 0));
 	FC_ADD_BTN(ActRow, "Save", OnSave, (void)0);
 	FC_ADD_BTN(ActRow, "Load", OnLoad, (void)0);
 	FC_ADD_BTN(ActRow, "Apply", OnApply, ApplyBtn = B_);
@@ -277,7 +467,7 @@ void UFCWeaponEditorWidget::OpenFor(AFCPencilCharacter* P)
 	Pawn = P;
 	NoticeStr.Reset();
 	UndoStack.Reset();
-	Brush = 1; bHeat = false;
+	Brush = 1; bHeat = true;
 	LoadPresetsFromDisk();
 	if (P && P->Weapon && P->Weapon->Art.Num()) LoadRows(P->Weapon->Art);
 	else LoadRows(TArray<FString>());
@@ -431,9 +621,39 @@ bool UFCWeaponEditorWidget::Validate(FString& Reason) const
 {
 	if (Dots == 0) { Reason = TEXT("Grid is empty."); return false; }
 	if (Handle.X < 0) { Reason = TEXT("Place a handle."); return false; }
-	if (Disconnected > 0) { Reason = FString::Printf(TEXT("%d dot(s) not connected to the handle (red X)."), Disconnected); return false; }
+	if (Disconnected > 0) { Reason = FString::Printf(TEXT("%d dot(s) not connected to the handle (X)."), Disconnected); return false; }
 	if (Dots > MaxDots) { Reason = FString::Printf(TEXT("Too many dots: %d / %d."), Dots, MaxDots); return false; }
 	if (TotalMass > MaxWeight + 0.001f) { Reason = FString::Printf(TEXT("Too heavy: %.1f / %.1f kg."), TotalMass, MaxWeight); return false; }
+	return true;
+}
+
+void UFCWeaponEditorWidget::EnsureRefs(const UFCSwingComponent* Sw)
+{
+	if (bRefsReady) return;
+	bRefsReady = true;
+	float MaxPow = 1.f, MaxReach = 0.5f;
+	for (int32 i = 0; i < AFCDotWeapon::PresetCount; ++i)
+	{
+		FString Name; FFCWeaponProps P;
+		if (!AFCDotWeapon::ComputeProps(AFCDotWeapon::PresetArt(i, Name), P)) continue;
+		const FFCSwingPlan Pl = Sw->PlanFrontSwing(P.Inertia, P.Reach);
+		for (const FFCColumn& C : P.Columns) MaxPow = FMath::Max(MaxPow, Sw->DamageAt(C.Mass, Pl.PeakOmega, C.DistM));
+		MaxReach = FMath::Max(MaxReach, P.Reach);
+	}
+	RefPower = MaxPow * 1.15f; RefReach = MaxReach * 1.15f;
+}
+
+bool UFCWeaponEditorWidget::CalcMetrics(const TArray<FString>& Rows, const UFCSwingComponent* Sw, float Out[4]) const
+{
+	FFCWeaponProps P;
+	if (!AFCDotWeapon::ComputeProps(Rows, P)) return false;
+	const FFCSwingPlan Pl = Sw->PlanFrontSwing(P.Inertia, P.Reach);
+	float Peak = 0.f;
+	for (const FFCColumn& C : P.Columns) Peak = FMath::Max(Peak, Sw->DamageAt(C.Mass, Pl.PeakOmega, C.DistM));
+	Out[0] = FMath::Clamp(1.f - (Pl.Strike - 0.05f) / 0.08f, 0.f, 1.f);   // SPEED: shorter strike = faster
+	Out[1] = FMath::Clamp(Peak / FMath::Max(RefPower, 0.01f), 0.f, 1.f);   // POWER: peak damage at the tip
+	Out[2] = FMath::Clamp(P.Reach / FMath::Max(RefReach, 0.01f), 0.f, 1.f); // REACH
+	Out[3] = FMath::Clamp(P.Mass / FMath::Max(MaxWeight, 1.f), 0.f, 1.f);   // WEIGHT vs limit
 	return true;
 }
 
@@ -462,11 +682,13 @@ void UFCWeaponEditorWidget::Recompute()
 
 	// Physics via the same code as the in-game weapon.
 	FFCWeaponProps P;
-	bHasStats = Handle.X >= 0 && Dots > 0 && AFCDotWeapon::ComputeProps(GridToRows(), P);
+	const TArray<FString> Rows = GridToRows();
+	bHasStats = Handle.X >= 0 && Dots > 0 && AFCDotWeapon::ComputeProps(Rows, P);
 	TotalMass = 0.f;
 	for (uint8 V : Cells) TotalMass += AFCDotWeapon::CellMassTable[V];
 	HeatT.Init(0.f, N * N);
-	FString Legend;
+	PrevCells.Reset(); PrevReachCm = 0.f; bHasDelta = false;
+	FString RawShort;
 	if (bHasStats)
 	{
 		FVector2D Sum = FVector2D::ZeroVector;
@@ -475,9 +697,36 @@ void UFCWeaponEditorWidget::Recompute()
 
 		const AFCPencilCharacter* PC = Pawn.Get();
 		const UFCSwingComponent* Sw = PC && PC->Swing ? PC->Swing.Get() : GetDefault<UFCSwingComponent>();
-		const FFCSwingPlan Plan = Sw->PlanFrontSwing(P.Inertia, P.Reach);
+		EnsureRefs(Sw);
+		Plan = Sw->PlanFrontSwing(P.Inertia, P.Reach);
 		StatsStr = FString::Printf(TEXT("Dots %d / %d\nMass %.1f / %.1f kg\nCentre of mass (%.2f, %.2f) m from handle\nInertia I %.2f kg m2\nReach R %.2f m\nLight->heavy t %.2f\nSwing: anticipation %.3f  strike %.3f  hold %.3f  recover %.3f s\nPeak omega %.1f rad/s   peak tip speed %.1f m/s"),
 			Dots, MaxDots, P.Mass, MaxWeight, P.COM.X, P.COM.Y, P.Inertia, P.Reach, Plan.T, Plan.Antic, Plan.Strike, Plan.Hold, Plan.Recover, Plan.PeakOmega, Plan.PeakTip);
+		RawShort = FString::Printf(TEXT("%d dots   %.1f / %.0f kg   reach %.2f m   strike %.2f s   (hover bars for details)"), Dots, P.Mass, MaxWeight, P.Reach, Plan.Strike);
+
+		// Bars + delta vs the equipped weapon.
+		float Cur[4], Base[4];
+		if (CalcMetrics(Rows, Sw, Cur))
+		{
+			for (int32 i = 0; i < 4; ++i) { StatV[i] = Cur[i]; StatD[i] = 0.f; }
+			if (PC && PC->Weapon && PC->Weapon->Art.Num() && CalcMetrics(PC->Weapon->Art, Sw, Base))
+			{
+				bHasDelta = true;
+				for (int32 i = 0; i < 4; ++i) StatD[i] = Cur[i] - Base[i];
+			}
+		}
+
+		// Preview silhouette: cell offsets from the handle, rotated so the tip lies on +X (same maths as ComputeProps).
+		PrevReachCm = P.Reach * 100.f;
+		const float Cm = AFCDotWeapon::CellCm;
+		for (int32 y = 0; y < N; ++y)
+			for (int32 x = 0; x < N; ++x)
+			{
+				const uint8 V = Cells[y * N + x];
+				if (!V) continue;
+				const FVector2f d((x - Handle.Y) * Cm, (Handle.X - y) * Cm);
+				PrevCells.Add({ FVector2f(d.X * P.Cp + d.Y * P.Sp, -d.X * P.Sp + d.Y * P.Cp), V });
+			}
+
 		if (bHeat)
 		{
 			TArray<float> Raw; Raw.Init(-1.f, N * N);
@@ -491,12 +740,13 @@ void UFCWeaponEditorWidget::Recompute()
 				Raw[i] = D; Mn = FMath::Min(Mn, D); Mx = FMath::Max(Mx, D);
 			}
 			for (int32 i = 0; i < N * N; ++i) if (Raw[i] >= 0.f) HeatT[i] = Mx > Mn ? (Raw[i] - Mn) / (Mx - Mn) : 0.5f;
-			Legend = FString::Printf(TEXT("Heatmap (nominal front swing): blue %.1f  ->  yellow  ->  red %.1f damage"), Mn, Mx);
 		}
 	}
 	else
 	{
 		StatsStr = FString::Printf(TEXT("Dots %d / %d\nMass %.1f / %.1f kg\n(place a handle for full stats)"), Dots, MaxDots, TotalMass, MaxWeight);
+		StatV[3] = FMath::Clamp(TotalMass / FMath::Max(MaxWeight, 1.f), 0.f, 1.f);
+		RawShort = FString::Printf(TEXT("%d dots   %.1f / %.0f kg   (place a handle for full stats)"), Dots, TotalMass, MaxWeight);
 	}
 
 	FString Reason;
@@ -504,17 +754,20 @@ void UFCWeaponEditorWidget::Recompute()
 	ConstraintStr = bOk ? TEXT("OK - ready to apply.") : TEXT("Cannot apply: ") + Reason;
 	if (NoticeStr.Len()) ConstraintStr += TEXT("\n") + NoticeStr;
 
-	if (StatsText) StatsText->SetText(FText::FromString(StatsStr));
-	if (LegendText) LegendText->SetText(FText::FromString(Legend));
+	if (StatsText) StatsText->SetText(FText::FromString(RawShort));
 	if (ConstraintText)
 	{
 		ConstraintText->SetText(FText::FromString(ConstraintStr));
-		ConstraintText->SetColorAndOpacity(FSlateColor(bOk ? ColDim : ColAccent));
+		ConstraintText->SetColorAndOpacity(FSlateColor(bOk ? ColGrayLt : ColAccent));
 	}
-	if (ApplyBtn) { ApplyBtn->SetIsEnabled(bOk); }
-	for (int32 i = 0; i < BrushBtns.Num(); ++i) if (BrushBtns[i]) BrushBtns[i]->SetBackgroundColor(i == Brush ? FLinearColor(0.9f, 0.5f, 0.1f) : FLinearColor(0.35f, 0.35f, 0.38f));
-	for (int32 i = 0; i < SlotBtns.Num(); ++i) if (SlotBtns[i]) SlotBtns[i]->SetBackgroundColor(i == ActiveSlot ? FLinearColor(0.9f, 0.5f, 0.1f) : FLinearColor(0.35f, 0.35f, 0.38f));
-	if (HeatBtn) HeatBtn->SetBackgroundColor(bHeat ? FLinearColor(0.9f, 0.5f, 0.1f) : FLinearColor(0.35f, 0.35f, 0.38f));
+	if (ApplyBtn)
+	{
+		ApplyBtn->SetIsEnabled(bOk);
+		ApplyBtn->SetToolTipText(bOk ? FText::GetEmpty() : FText::FromString(Reason));
+	}
+	for (int32 i = 0; i < BrushBtns.Num(); ++i) StyleBtn(BrushBtns[i], i == Brush);
+	for (int32 i = 0; i < SlotBtns.Num(); ++i) StyleBtn(SlotBtns[i], i == ActiveSlot);
+	StyleBtn(HeatBtn, bHeat);
 }
 
 bool UFCWeaponEditorWidget::EditorApply()

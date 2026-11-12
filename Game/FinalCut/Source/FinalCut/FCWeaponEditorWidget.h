@@ -4,6 +4,7 @@
 #include "Components/Widget.h"
 #include "GameFramework/SaveGame.h"
 #include "FCDotWeapon.h"
+#include "FCSwingComponent.h"
 #include "FCWeaponEditorWidget.generated.h"
 
 class AFCPencilCharacter;
@@ -28,7 +29,7 @@ public:
 	UPROPERTY() TArray<FFCPresetSlot> Slots;
 };
 
-/** Slate-painted dot grid (UMG wrapper). */
+/** Slate-painted graph-paper dot grid (UMG wrapper). */
 UCLASS()
 class UFCWeaponGridWidget : public UWidget
 {
@@ -40,6 +41,31 @@ protected:
 	virtual TSharedRef<SWidget> RebuildWidget() override;
 };
 
+/** SPEED / POWER / REACH / WEIGHT bars with deltas vs the equipped weapon (UMG wrapper). */
+UCLASS()
+class UFCStatBarsWidget : public UWidget
+{
+	GENERATED_BODY()
+public:
+	TWeakObjectPtr<UFCWeaponEditorWidget> Editor;
+protected:
+	virtual TSharedRef<SWidget> RebuildWidget() override;
+};
+
+/** Animated 2D silhouette of the weapon sweeping its front-swing arc (UMG wrapper). */
+UCLASS()
+class UFCWeaponPreviewWidget : public UWidget
+{
+	GENERATED_BODY()
+public:
+	TWeakObjectPtr<UFCWeaponEditorWidget> Editor;
+protected:
+	virtual TSharedRef<SWidget> RebuildWidget() override;
+};
+
+/** One cell of the preview silhouette: position relative to the handle along the weapon axis (cm), value 1..3. */
+struct FFCPreviewCell { FVector2f P; uint8 V; };
+
 /** Weapon editing room ("편집실"). Layout built entirely in C++. */
 UCLASS()
 class UFCWeaponEditorWidget : public UUserWidget
@@ -48,6 +74,7 @@ class UFCWeaponEditorWidget : public UUserWidget
 public:
 	static constexpr int32 N = AFCDotWeapon::MaxGrid;   // 24
 	static constexpr float CellPx = 22.f;
+	static constexpr float LegendPx = 26.f;             // strip under the grid for the heat legend
 
 	UPROPERTY(EditAnywhere, Category = "Limits") int32 MaxDots = 140;
 	/** Hammer preset = 114.5 kg. */
@@ -66,7 +93,7 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Test") bool EditorApply();
 	UFUNCTION(BlueprintCallable, Category = "Test") FString EditorGetStatsText() const { return StatsStr + TEXT("\n") + ConstraintStr; }
 
-	// --- Used by the grid painter ---
+	// --- Used by the Slate painters ---
 	uint8 GetCell(int32 X, int32 Y) const { return Cells[Y * N + X]; }
 	FIntPoint GetHandle() const { return Handle; }  // (row, col)
 	bool IsDisconnected(int32 X, int32 Y) const { return Cells[Y * N + X] && !Reach[Y * N + X]; }
@@ -76,6 +103,18 @@ public:
 	void BeginStroke();
 	void EndStroke();
 	void StrokeAt(int32 X, int32 Y, bool bErase);
+
+	bool HasStats() const { return bHasStats; }
+	/** Bar values 0..1 for SPEED, POWER, REACH, WEIGHT (+ delta vs the equipped weapon, in the same units). */
+	float GetStatV(int32 I) const { return StatV[I]; }
+	float GetStatD(int32 I) const { return StatD[I]; }
+	bool HasDelta() const { return bHasDelta; }
+	bool IsOverWeight() const { return TotalMass > MaxWeight + 0.001f; }
+	const FString& GetRawStats() const { return StatsStr; }
+	const FFCSwingPlan& GetPlan() const { return Plan; }
+	const TArray<FFCPreviewCell>& GetPreviewCells() const { return PrevCells; }
+	float GetPreviewReachCm() const { return PrevReachCm; }
+	float GetPreviewCellCm() const { return AFCDotWeapon::CellCm; }
 
 	// --- Button handlers ---
 	UFUNCTION() void OnWhite() { Brush = 1; Recompute(); }
@@ -101,7 +140,8 @@ private:
 
 	void BuildLayout();
 	UButton* MakeBtn(const TCHAR* Label, UTextBlock** OutText = nullptr);
-	UTextBlock* MakeText(const FString& S, int32 Size, const FLinearColor& C);
+	UTextBlock* MakeText(const FString& S, int32 Size, const FLinearColor& C, bool bTitle = false);
+	void StyleBtn(UButton* B, bool bSelected) const;
 	void SetCell(int32 X, int32 Y, int32 V);
 	void PushUndo();
 	void Undo();
@@ -111,8 +151,10 @@ private:
 	void LoadPresetsFromDisk();
 	void Recompute();
 	bool Validate(FString& Reason) const;
+	void EnsureRefs(const UFCSwingComponent* Sw);
+	bool CalcMetrics(const TArray<FString>& Rows, const UFCSwingComponent* Sw, float Out[4]) const;
 
-	bool bBuilt = false, bHeat = false, bHasStats = false, bStroke = false;
+	bool bBuilt = false, bHeat = true, bHasStats = false, bStroke = false, bHasDelta = false, bRefsReady = false;
 	TWeakObjectPtr<AFCPencilCharacter> Pawn;
 	TArray<uint8> Cells;
 	TArray<uint8> Reach;     // 1 = connected to the handle
@@ -121,6 +163,11 @@ private:
 	FVector2D COMCell = FVector2D::ZeroVector;  // grid-cell units (col,row)
 	int32 Brush = 1, ActiveSlot = 0, Dots = 0, Disconnected = 0;
 	float TotalMass = 0.f;
+	float StatV[4] = { 0.f, 0.f, 0.f, 0.f }, StatD[4] = { 0.f, 0.f, 0.f, 0.f };
+	float RefPower = 1.f, RefReach = 1.f;
+	FFCSwingPlan Plan;
+	TArray<FFCPreviewCell> PrevCells;
+	float PrevReachCm = 0.f;
 	FString StatsStr, ConstraintStr, NoticeStr;
 	TArray<FSnap> UndoStack;
 	FSnap StrokeStart;
@@ -128,7 +175,6 @@ private:
 	UPROPERTY() TObjectPtr<UFCWeaponPresets> Presets;
 	UPROPERTY() TObjectPtr<UTextBlock> StatsText;
 	UPROPERTY() TObjectPtr<UTextBlock> ConstraintText;
-	UPROPERTY() TObjectPtr<UTextBlock> LegendText;
 	UPROPERTY() TArray<TObjectPtr<UButton>> BrushBtns;
 	UPROPERTY() TArray<TObjectPtr<UButton>> SlotBtns;
 	UPROPERTY() TObjectPtr<UButton> HeatBtn;

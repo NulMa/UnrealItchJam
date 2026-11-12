@@ -15,7 +15,7 @@ enum class EFCSwingState : uint8 { Rest, Windup, Swing, Brake, Recover, Charge, 
  * Torque-driven swing -> brake (overshoot grows with weight) -> PD recovery to rest pose A(-55) / B(+55).
  */
 /** Nominal front-swing numbers for a weapon (editor preview). */
-struct FFCSwingPlan { float T = 0.f, Antic = 0.f, Strike = 0.f, Hold = 0.f, Recover = 0.f, PeakOmega = 0.f, PeakTip = 0.f; };
+struct FFCSwingPlan { float AngStart = 80.f, AngEnd = -30.f; float T = 0.f, Antic = 0.f, Strike = 0.f, Hold = 0.f, Recover = 0.f, PeakOmega = 0.f, PeakTip = 0.f; };
 
 UCLASS(ClassGroup = (FinalCut), meta = (BlueprintSpawnableComponent))
 class UFCSwingComponent : public UActorComponent
