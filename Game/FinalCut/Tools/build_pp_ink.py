@@ -77,15 +77,23 @@ float w1 = Wd * lerp(0.5, 1.8, n.fbm(cell*3.2 + sd + 50.0));                 // 
 float a0 = SceneTextureLookup(b1,1,false).r;
 float aA = SceneTextureLookup(b1+float2(px.x*w1,0),1,false).r, aB = SceneTextureLookup(b1-float2(px.x*w1,0),1,false).r;
 float aC = SceneTextureLookup(b1+float2(0,px.y*w1),1,false).r, aD = SceneTextureLookup(b1-float2(0,px.y*w1),1,false).r;
-float3 k0 = SceneTextureLookup(b1,14,false).rgb;
-float3 kA = SceneTextureLookup(b1+float2(px.x*w1,0),14,false).rgb, kB = SceneTextureLookup(b1-float2(px.x*w1,0),14,false).rgb;
-float3 kC = SceneTextureLookup(b1+float2(0,px.y*w1),14,false).rgb, kD = SceneTextureLookup(b1-float2(0,px.y*w1),14,false).rgb;
-float lmin = min(min(dot(k0,0.333.xxx), dot(kA,0.333.xxx)), min(min(dot(kB,0.333.xxx), dot(kC,0.333.xxx)), dot(kD,0.333.xxx)));
-float e1 = saturate(((abs(aA-a0)+abs(aB-a0)+abs(aC-a0)+abs(aD-a0))/max(a0,1.0))*18.0-0.3)
-         + saturate(((abs(aA+aB-2*a0)+abs(aC+aD-2*a0))/max(a0,1.0))*NS*40.0-0.4)
-         + saturate((length(kA-k0)+length(kB-k0)+length(kC-k0)+length(kD-k0))*CSN-0.35) * step(0.36, lmin);  // never outline sprite ink (dark ink or light graphite)
+float sil1 = saturate(((abs(aA-a0)+abs(aB-a0)+abs(aC-a0)+abs(aD-a0))/max(a0,1.0))*18.0-0.3);   // silhouettes only
+// interior lines (creases + clear part/color boundaries): thin, nearly still, higher thresholds
+float2 bi = uv + dsp1*px*0.3;
+float wi = Wd*0.6;
+float i0 = SceneTextureLookup(bi,1,false).r;
+float iA = SceneTextureLookup(bi+float2(px.x*wi,0),1,false).r, iB = SceneTextureLookup(bi-float2(px.x*wi,0),1,false).r;
+float iC = SceneTextureLookup(bi+float2(0,px.y*wi),1,false).r, iD = SceneTextureLookup(bi-float2(0,px.y*wi),1,false).r;
+float3 j0 = SceneTextureLookup(bi,14,false).rgb;
+float3 jA = SceneTextureLookup(bi+float2(px.x*wi,0),14,false).rgb, jB = SceneTextureLookup(bi-float2(px.x*wi,0),14,false).rgb;
+float3 jC = SceneTextureLookup(bi+float2(0,px.y*wi),14,false).rgb, jD = SceneTextureLookup(bi-float2(0,px.y*wi),14,false).rgb;
+float jmin = min(min(dot(j0,0.333.xxx), dot(jA,0.333.xxx)), min(min(dot(jB,0.333.xxx), dot(jC,0.333.xxx)), dot(jD,0.333.xxx)));
+float crease = saturate(((abs(iA+iB-2*i0)+abs(iC+iD-2*i0))/max(i0,1.0))*NS*40.0-0.6);
+float cedge = saturate(max(max(length(jA-j0), length(jB-j0)), max(length(jC-j0), length(jD-j0)))*CSN - 0.9) * step(0.36, jmin);
+float interior = saturate(crease + cedge) * 0.75;
+float e1 = sil1;
 float gap1 = step(0.16, n.v(cell*7.0 + sd + 90.0));                           // pen lifts
-float ink = saturate(e1) * gap1;
+float ink = max(saturate(e1) * gap1, interior);
 float spriteNear = step(min(min(M0.r, M1.r), min(min(M2.r, M3.r), M4.r)), 1.0e6);   // 1 near any sprite
 // --- stroke 2: re-traced only in some regions, with its own error ---
 float twice = smoothstep(0.5, 0.65, n.v(cell*2.2 + sd + 120.0));
@@ -95,8 +103,7 @@ float w2 = Wd * lerp(0.4, 1.1, n.fbm(cell*4.0 + sd + 140.0));
 float c00 = SceneTextureLookup(b2,1,false).r;
 float cA = SceneTextureLookup(b2+float2(px.x*w2,0),1,false).r, cB = SceneTextureLookup(b2-float2(px.x*w2,0),1,false).r;
 float cC = SceneTextureLookup(b2+float2(0,px.y*w2),1,false).r, cD = SceneTextureLookup(b2-float2(0,px.y*w2),1,false).r;
-float e2 = saturate(((abs(cA-c00)+abs(cB-c00)+abs(cC-c00)+abs(cD-c00))/max(c00,1.0))*18.0-0.3)
-         + saturate(((abs(cA+cB-2*c00)+abs(cC+cD-2*c00))/max(c00,1.0))*NS*40.0-0.4);
+float e2 = saturate(((abs(cA-c00)+abs(cB-c00)+abs(cC-c00)+abs(cD-c00))/max(c00,1.0))*18.0-0.3);
 ink = max(ink, saturate(e2) * twice * 0.8 * step(0.25, n.v(cell*9.0 + sd + 170.0)));
 ink *= (1.0 - spriteNear);
 // --- compose: fill/paper are stable, only ink boils ---
