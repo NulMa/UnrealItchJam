@@ -8,11 +8,14 @@
 |---|---|---|---|
 | **Meshy Pro** | ✅ 연결됨 | `MESHY_API_KEY` (.env) | **2026-12-12 02:00 KST 자동결제**. 캘린더 알림 12/5(D-7), 12/7(D-5). 해지: meshy.ai/settings/subscription → 구독 취소 |
 | Tripo Pro (3,000크레딧) | 웹 전용 | ❌ API는 별도 종량제(platform.tripo3d.ai, 잔액 0) | 11/18 00:00 PST 만료 |
-| Hyper3D Rodin Business | 미확보 | API 포함 플랜 | 11/10 메일 코드 필요(미수신) |
-| fal ($30) | 로그인만 | API 서비스 | 메일 코드 필요(미수신) |
-| Claude API ($25) | 불필요 | Claude Code 구독과 별개 | — |
+| Hyper3D Rodin Business (208크레딧) | 코드 수령, 미적용 | API 포함 플랜 | hyper3d.ai → 지갑 아이콘 → Code Redemption → `MEGAJAM2026`. **11/16까지 입력**, 혜택 11/20 만료. 사용 시 "Tools you used"에 Rodin 기재($10k 풀) |
+| fal ($30) | 코드 수령, 미적용 | API 서비스 | fal.ai/coupon-claim/EPIC-JAM-ENTER-FAL (개인 계정 선택). 11/30까지 |
+| Diversion 1개월 | 코드 수령 | — | 코드 `MEGAJAM26`, 11/22까지 (git 쓰면 불필요) |
+| Cursor/Grok $50 | 선택 | — | cursor.com/redeem/event/epic-games-megajam-8vq4uy, 11/15까지, 7일 유효 |
+| Rokoko Basic 1개월 | 선택 | — | rokoko.com/mocap/epic-megajam 등록 → 바우처 메일 |
+| Claude API ($25) | 불필요 | Claude Code 구독과 별개 | 11/27까지 |
 
-메일 코드: 11/10 이후 가입이라 미수신. 공개 정보 없음 → 잼 디스코드에 문의 필요.
+코드 출처: 11/12 itch.io 재발송 메일("Your Epic AI MegaJam perks + the theme reveal"). 잼 참가자 전용 — 레포를 공개로 바꾸지 말 것.
 
 ## Meshy API
 
