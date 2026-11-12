@@ -17,15 +17,17 @@ def put(mesh, x, y, yaw=0.0, s=1.0, mat=SET, layer='L2', z=0.0, sx=None):
     a.set_folder_path('Dressing/Layer_' + layer)
     return a
 X0, X1 = -2200, 4200
-# L0 foreground (toward camera): low dark silhouettes, never above ~1.2 m
-for x in range(X0, X1, 520):
-    pick = random.choice(['SM_bare_thorn_bush', 'SM_bare_thorn_bush', 'SM_coffin_prop', 'SM_plywood_yard_silhouette', 'SM_mossy_stone_steps'])
-    # sunk low so the front layer only frames the bottom edge and rarely covers the player
-    put(pick, x + random.uniform(-120, 120), random.uniform(820, 1050), random.uniform(-25, 25), random.uniform(1.0, 1.3), FG, 'L0', z=-75)
-for x in range(X0 + 300, X1, 1300):
-    put('SM_crow', x, 900, 90 + random.uniform(-30, 30), 3.0, FG, 'L0', z=-40)
+# L0 = Hollow-Knight-style near layer: big black silhouettes right in front of the camera,
+# only their tops/edges enter the frame (bottom corners, hanging from the top); they slide past fast.
+for i, x in enumerate(range(X0 - 400, X1 + 400, 950)):
+    pick = ['SM_bare_thorn_bush', 'SM_dead_tree', 'SM_bare_thorn_bush', 'SM_wrought_iron_cemetery_fence', 'SM_twisted_dead_oak'][i % 5]
+    s0 = {'SM_bare_thorn_bush': 3.2, 'SM_dead_tree': 1.1, 'SM_wrought_iron_cemetery_fence': 1.6, 'SM_twisted_dead_oak': 0.8}[pick]
+    z0 = {'SM_bare_thorn_bush': -230, 'SM_dead_tree': -380, 'SM_wrought_iron_cemetery_fence': -150, 'SM_twisted_dead_oak': -500}[pick]
+    put(pick, x + random.uniform(-150, 150), random.uniform(1500, 1700), random.uniform(-30, 30), s0, FG, 'L0', z=z0)
+for x in range(X0, X1 + 400, 1400):   # top edge: hanging cobwebs/bats very near camera
+    put(random.choice(['SM_porch_cobweb_drape', 'SM_paper_bat_string']), x + random.uniform(-200, 200), 1550, 0, 2.6, FG, 'L0', z=470)
 # L1 near-mid, behind play plane
-for x in range(X0, X1, 330):
+for x in range(X0, X1, 220):
     pick = random.choice(['SM_carved_headstone'] * 3 + ['SM_weeping_stone_angel', 'SM_cemetery_lantern_post', 'SM_bubbling_tripod_cauldron', 'SM_arched_black_cat', 'SM_bare_thorn_bush'])
     s = {'SM_arched_black_cat': 3.5, 'SM_cemetery_lantern_post': 1.3, 'SM_weeping_stone_angel': 1.5}.get(pick, 1.3)
     yaw = 90 if pick == 'SM_arched_black_cat' else random.uniform(-15, 15)
@@ -36,8 +38,8 @@ for x in range(X0, X1, 560):
 put('SM_arched_cemetery_gate', 900, -1260, 0, 1.6, DARK, 'L2')
 for x in [-1400, 2400]:
     put('SM_family_mausoleum', x, -1700, random.uniform(-10, 10), 1.3, SET, 'L2')
-for x in [-600, 1700, 3400]:
-    put('SM_bare_thorn_bush', x, -1150, random.uniform(0, 360), 2.2, DARK, 'L2')
+for x in range(X0, X1, 600):
+    put(random.choice(['SM_bare_thorn_bush', 'SM_dead_tree', 'SM_cemetery_lantern_post']), x + random.uniform(-200, 200), random.uniform(-1500, -1900), random.uniform(0, 360), random.uniform(1.4, 2.2), DARK, 'L2')
 # keep the boss silhouette (x ~ 300..1700) clean: decor only at the sides
 for x in [-1800, -900, 2300, 3200]:
     put('SM_paper_bat_string', x, -900, 0, 2.0, INK, 'L2', z=650 + random.uniform(-60, 120))

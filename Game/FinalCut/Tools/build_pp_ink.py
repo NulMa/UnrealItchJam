@@ -124,16 +124,31 @@ float lum = dot(c0, float3(0.299,0.587,0.114));
 float3 col = lerp(lum.xxx, c0, Sat);                          // 5-15 % saturation
 col = lerp(lum.xxx * 0.0 + 0.5, col, CON) ;                   // weaker contrast around mid-gray
 col = lerp(LO.xxx, HI.xxx, saturate(col)) * float3(TINT);     // squash into dark..gray (no whites)
-if (lum < VOID && d0 > 60000.0) col = Paper.rgb;              // empty void = dim paper
+if (lum < VOID && d0 > 60000.0) col = Paper.rgb * (1.0 - 0.9*SDK);              // empty void = dim paper
 else if (lum < 0.015) col = float3(0.02, 0.018, 0.017);       // front-layer silhouettes stay black
 col *= clamp(grain, 0.6, 1.15);
-col = lerp(col, Ink.rgb, ink);
+// --- stage lighting: dark house, spotlights on player and boss (positions from MPC_Stage) ---
+float2 asp = float2(aspect, 1);
+float dP = length((uv - SPP.xy)*asp), dB = length((uv - SPB.xy)*asp);
+float sP = SPP.w * (1.0 - smoothstep(SPP.z*0.65, SPP.z*1.15, dP));
+float sB = SPB.w * (1.0 - smoothstep(SPB.z*0.65, SPB.z*1.15, dB));
+// soft beams from above
+float bwP = SPP.z*lerp(0.25, 1.0, saturate(uv.y/max(SPP.y,0.01))), bwB = SPB.z*lerp(0.25, 1.0, saturate(uv.y/max(SPB.y,0.01)));
+float beam = max(step(uv.y, SPP.y)*(1.0-smoothstep(bwP*0.7, bwP, abs(uv.x-SPP.x)*aspect))*SPP.w, step(uv.y, SPB.y)*(1.0-smoothstep(bwB*0.7, bwB, abs(uv.x-SPB.x)*aspect))*SPB.w) * 0.22;
+float light = saturate(max(max(sP, sB), beam));
+col *= lerp(1.0 - 0.88*SDK, 1.18, light);
+col = lerp(col, Ink.rgb, ink * lerp(1.0 - 0.6*SDK, 1.0, light));
 // occlusion reveal: player (stencil 2) behind something -> draw its silhouette through the occluder
 if (ST.r > 1.5 && ST.r < 2.5 && M0.r > d0 + 5.0 && M0.r < 1.0e6) col = lerp(col, float3(0.92, 0.91, 0.88), 0.72);
 return col;
 '''.replace('FIGL', '%f' % CFG['figure_lum']).replace('CON', '%f' % CFG['contrast']).replace('LO.xxx', '(%f).xxx' % CFG['lo']).replace('HI.xxx', '(%f).xxx' % CFG['hi']).replace('TINT', '%f,%f,%f' % CFG['tint']).replace('VOID', '%f' % CFG['void_lum'])
 
 wpn = MEL.create_material_expression(p, unreal.MaterialExpressionWorldPosition, -900, 1800)
+mpc = unreal.load_asset('/Game/FinalCut/Materials/MPC_Stage')
+def cp(nm, y):
+    e = MEL.create_material_expression(p, unreal.MaterialExpressionCollectionParameter, -900, y)
+    e.set_editor_property('collection', mpc); e.set_editor_property('parameter_name', nm); return e
+spp = cp('PlayerSpot', 1900); spb = cp('BossSpot', 1960); sdk = cp('StageDark', 2020)
 # --- sprite mask + player stencil: CustomDepth/CustomStencil sampled at center + 4 offsets via SceneTexture nodes ---
 mask_pins = []
 for i, (ox, oy) in enumerate([(0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)]):
@@ -158,7 +173,7 @@ for i, (ox, oy) in enumerate([(0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)]):
 c2 = MEL.create_material_expression(p, unreal.MaterialExpressionCustom, -450, 0)
 c2.set_editor_property('output_type', unreal.CustomMaterialOutputType.CMOT_FLOAT3)
 c2.set_editor_property('code', code)
-names = ['WP','ST','M0','M1','M2','M3','M4','UV', 'T', 'Ink', 'Paper', 'Wd', 'Bo', 'Sat', 'PS', 'Cr', 'Tex', 'Tex2', 'S0', 'SD', 'CS', 'WA', 'WF', 'FPSB', 'NS', 'WN', 'CSN']
+names = ['SPP','SPB','SDK','WP','ST','M0','M1','M2','M3','M4','UV', 'T', 'Ink', 'Paper', 'Wd', 'Bo', 'Sat', 'PS', 'Cr', 'Tex', 'Tex2', 'S0', 'SD', 'CS', 'WA', 'WF', 'FPSB', 'NS', 'WN', 'CSN']
 ins = []
 for n in names:
     ci = unreal.CustomInput(); ci.set_editor_property('input_name', n); ins.append(ci)
@@ -168,6 +183,8 @@ for a, b, pin in [(uv, 'UV', 'ViewportUV'), (tm, 'T', ''), (ink, 'Ink', ''), (pa
                   (s0, 'S0', 'Color'), (sd, 'SD', 'Color'), (cs, 'CS', 'Color'), (wa, 'WA', ''), (wf, 'WF', ''), (fb, 'FPSB', ''), (ns, 'NS', ''), (wn, 'WN', 'Color'), (csn, 'CSN', '')]:
     MEL.connect_material_expressions(a, pin, c2, b)
 MEL.connect_material_expressions(wpn, '', c2, 'WP')
+for nm, e in [('SPP', spp), ('SPB', spb), ('SDK', sdk)]:
+    MEL.connect_material_expressions(e, '', c2, nm)
 for nm, stx in mask_pins:
     MEL.connect_material_expressions(stx, 'Color', c2, nm)
 MEL.connect_material_property(c2, '', unreal.MaterialProperty.MP_EMISSIVE_COLOR)
