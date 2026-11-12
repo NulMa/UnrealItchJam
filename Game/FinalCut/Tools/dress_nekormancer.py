@@ -19,36 +19,60 @@ def put(mesh, x, y, yaw=0.0, s=1.0, mat=SET, layer='L2', z=0.0, sx=None):
     return a
 X0, X1 = -2200, 4200
 FLAT = 0.15
-# L0 = Hollow-Knight-style near layer: big black silhouettes right in front of the camera,
-# only their tops/edges enter the frame (bottom corners, hanging from the top); they slide past fast.
-for i, x in enumerate(range(X0 - 400, X1 + 400, 950)):
-    pick = ['SM_bare_thorn_bush', 'SM_dead_tree', 'SM_bare_thorn_bush', 'SM_wrought_iron_cemetery_fence', 'SM_twisted_dead_oak'][i % 5]
-    s0 = {'SM_bare_thorn_bush': 3.2, 'SM_dead_tree': 1.1, 'SM_wrought_iron_cemetery_fence': 1.6, 'SM_twisted_dead_oak': 0.8}[pick]
-    z0 = {'SM_bare_thorn_bush': -230, 'SM_dead_tree': -380, 'SM_wrought_iron_cemetery_fence': -150, 'SM_twisted_dead_oak': -500}[pick]
-    put(pick, x + random.uniform(-150, 150), random.uniform(1500, 1700), random.uniform(-30, 30), s0, FG, 'L0', z=z0)
-# L1 near-mid, behind play plane
-for x in range(X0, X1, 220):
-    pick = random.choice(['SM_carved_headstone'] * 3 + ['SM_weeping_stone_angel', 'SM_cemetery_lantern_post', 'SM_bubbling_tripod_cauldron', 'SM_arched_black_cat', 'SM_bare_thorn_bush'])
-    s = {'SM_arched_black_cat': 3.5, 'SM_cemetery_lantern_post': 1.3, 'SM_weeping_stone_angel': 1.5}.get(pick, 1.3)
-    yaw = 90 if pick == 'SM_arched_black_cat' else random.uniform(-15, 15)
-    put(pick, x + random.uniform(-80, 80), random.uniform(-380, -620), yaw, s, INK if 'headstone' in pick or 'angel' in pick else SET, 'L1')
-# L2 mid: walls, gate, mausoleums, trees, hanging decor
-for x in range(X0, X1, 560):
-    put('SM_cemetery_fieldstone_wall_run', x, -1250, 0, 1.4, DARK, 'L2')
-put('SM_arched_cemetery_gate', 900, -1260, 0, 1.6, DARK, 'L2')
-for x in [-1400, 2400]:
-    put('SM_family_mausoleum', x, -1700, random.uniform(-10, 10), 1.3, SET, 'L2')
-for x in range(X0, X1, 600):
-    put(random.choice(['SM_bare_thorn_bush', 'SM_dead_tree', 'SM_cemetery_lantern_post']), x + random.uniform(-200, 200), random.uniform(-1500, -1900), random.uniform(0, 360), random.uniform(1.4, 2.2), DARK, 'L2')
-# keep the boss silhouette (x ~ 300..1700) clean: decor only at the sides
-for x in [-1800, -900, 2300, 3200]:
-    put('SM_paper_bat_string', x, -900, 0, 2.0, INK, 'L2', z=650 + random.uniform(-60, 120))
-for x in [-1800, 3300]:
-    put('SM_porch_cobweb_drape', x, -1300, 0, 2.0, INK, 'L2', z=180)
-# L3 far: houses, big trees, theatre arch
-put('SM_haunted_victorian_house', -1600, -5600, 0, 1.2, DARK, 'L3')
-put('SM_haunted_victorian_house', 3900, -6000, 0, 1.4, DARK, 'L3')
-put('SM_opera_proscenium_arch', 1000, -3200, 0, 2.8, SET, 'L3')
+THEME = globals().get('THEME', 'neko')   # 'neko' = Lvl_Spike graveyard magic show; 'backstage' = Lvl_Rehearsal
+if THEME == 'neko':
+    # L0 = Hollow-Knight-style near layer: big black silhouettes right in front of the camera,
+    # only their tops/edges enter the frame (bottom corners, hanging from the top); they slide past fast.
+    for i, x in enumerate(range(X0 - 400, X1 + 400, 950)):
+        pick = ['SM_bare_thorn_bush', 'SM_dead_tree', 'SM_bare_thorn_bush', 'SM_wrought_iron_cemetery_fence', 'SM_twisted_dead_oak'][i % 5]
+        s0 = {'SM_bare_thorn_bush': 3.2, 'SM_dead_tree': 1.1, 'SM_wrought_iron_cemetery_fence': 1.6, 'SM_twisted_dead_oak': 0.8}[pick]
+        z0 = {'SM_bare_thorn_bush': -230, 'SM_dead_tree': -380, 'SM_wrought_iron_cemetery_fence': -150, 'SM_twisted_dead_oak': -500}[pick]
+        put(pick, x + random.uniform(-150, 150), random.uniform(1500, 1700), random.uniform(-30, 30), s0, FG, 'L0', z=z0)
+    # L1 near-mid, behind play plane
+    for x in range(X0, X1, 220):
+        pick = random.choice(['SM_carved_headstone'] * 3 + ['SM_weeping_stone_angel', 'SM_cemetery_lantern_post', 'SM_bubbling_tripod_cauldron', 'SM_arched_black_cat', 'SM_bare_thorn_bush'])
+        s = {'SM_arched_black_cat': 3.5, 'SM_cemetery_lantern_post': 1.3, 'SM_weeping_stone_angel': 1.5}.get(pick, 1.3)
+        yaw = 90 if pick == 'SM_arched_black_cat' else random.uniform(-15, 15)
+        put(pick, x + random.uniform(-80, 80), random.uniform(-380, -620), yaw, s, INK if 'headstone' in pick or 'angel' in pick else SET, 'L1')
+    # L2 mid: walls, gate, mausoleums, trees, hanging decor
+    for x in range(X0, X1, 560):
+        put('SM_cemetery_fieldstone_wall_run', x, -1250, 0, 1.4, DARK, 'L2')
+    put('SM_arched_cemetery_gate', 900, -1260, 0, 1.6, DARK, 'L2')
+    for x in [-1400, 2400]:
+        put('SM_family_mausoleum', x, -1700, random.uniform(-10, 10), 1.3, SET, 'L2')
+    for x in range(X0, X1, 600):
+        put(random.choice(['SM_bare_thorn_bush', 'SM_dead_tree', 'SM_cemetery_lantern_post']), x + random.uniform(-200, 200), random.uniform(-1500, -1900), random.uniform(0, 360), random.uniform(1.4, 2.2), DARK, 'L2')
+    # keep the boss silhouette (x ~ 300..1700) clean: decor only at the sides
+    for x in [-1800, -900, 2300, 3200]:
+        put('SM_paper_bat_string', x, -900, 0, 2.0, INK, 'L2', z=650 + random.uniform(-60, 120))
+    for x in [-1800, 3300]:
+        put('SM_porch_cobweb_drape', x, -1300, 0, 2.0, INK, 'L2', z=180)
+    # L3 far: houses, big trees, theatre arch
+    put('SM_haunted_victorian_house', -1600, -5600, 0, 1.2, DARK, 'L3')
+    put('SM_haunted_victorian_house', 3900, -6000, 0, 1.4, DARK, 'L3')
+    put('SM_opera_proscenium_arch', 1000, -3200, 0, 2.8, SET, 'L3')
+else:
+    # BACKSTAGE (Lvl_Rehearsal): the reverse side of the show - rigging, flats seen from behind, crates, costume racks.
+    # Bridges stage 1 (magic show trunks/cat props) and stage 2 (talchum masks, paper lanterns).
+    for i, x in enumerate(range(X0 - 400, X1 + 400, 900)):
+        pick = ['SM_scaffolding_section', 'SM_sandbag_wall_section', 'SM_signal_cable_drum', 'SM_rustic_wooden_ladder', 'SM_floodlight_mast'][i % 5]
+        s0 = {'SM_scaffolding_section': 1.4, 'SM_sandbag_wall_section': 1.6, 'SM_signal_cable_drum': 2.2, 'SM_rustic_wooden_ladder': 1.8, 'SM_floodlight_mast': 1.3}[pick]
+        z0 = {'SM_scaffolding_section': -420, 'SM_sandbag_wall_section': -120, 'SM_signal_cable_drum': -160, 'SM_rustic_wooden_ladder': -380, 'SM_floodlight_mast': -520}[pick]
+        put(pick, x + random.uniform(-150, 150), random.uniform(1500, 1700), random.uniform(-25, 25), s0, FG, 'L0', z=z0)
+    for x in range(X0, X1, 260):
+        pick = random.choice(['SM_freight_crate_and_sack'] * 3 + ['SM_folding_camp_chair', 'SM_vintage_microphone_stand', 'SM_signal_cable_drum', 'SM_spirit_lantern', 'SM_coffin_prop', 'SM_arched_black_cat'])
+        s = {'SM_arched_black_cat': 3.0, 'SM_spirit_lantern': 1.6, 'SM_vintage_microphone_stand': 1.4, 'SM_folding_camp_chair': 1.4}.get(pick, 1.2)
+        put(pick, x + random.uniform(-80, 80), random.uniform(-380, -620), random.uniform(-20, 20), s, INK if pick in ('SM_coffin_prop', 'SM_signal_cable_drum') else SET, 'L1')
+    for x in range(X0, X1, 700):
+        put(random.choice(['SM_plywood_yard_silhouette', 'SM_plywood_yard_silhouette', 'SM_scaffolding_section']), x + random.uniform(-120, 120), -1250, 180, 1.6, DARK, 'L2')
+    for x in [-1700, 1100, 3500]:
+        put('SM_scaffold_camera_platform', x, -1750, random.uniform(-10, 10), 1.3, SET, 'L2')
+    for x in [-1500, 600, 2700]:
+        put('SM_spirit_lantern', x, -900, 0, 1.4, INK, 'L2', z=620 + random.uniform(-60, 100))
+    for x in [-2000, 3600]:
+        put('SM_rustic_wooden_ladder', x, -1300, 0, 2.2, DARK, 'L2')
+    put('SM_opera_proscenium_arch', 1000, -3200, 180, 2.8, DARK, 'L3')   # the arch seen from behind
+    put('SM_proscenium_curtain_bay', -800, -2600, 0, 2.4, DARK, 'L3'); put('SM_proscenium_curtain_bay', 2800, -2600, 0, 2.4, DARK, 'L3')
 unreal.get_editor_subsystem(unreal.LevelEditorSubsystem).save_current_level()
 print('dressed')
 

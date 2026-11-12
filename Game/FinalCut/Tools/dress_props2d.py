@@ -42,6 +42,8 @@ def mi(name, tex, bright):
 
 M_PB = mi('MI_Card_Playbill', 'T_Playbill', 0.85); M_DN = mi('MI_Card_Note', 'T_DirectorNote', 0.85)
 M_TK = mi('MI_Card_Ticket', 'T_Ticket', 0.8); M_AU = mi('MI_Card_Audience', 'T_AudienceRow', 0.0)
+M_MR = mi('MI_Card_MaskRack', 'T_MaskRack', 0.8); M_CB = mi('MI_Card_Chalkboard', 'T_Chalkboard', 0.85)
+THEME = globals().get('THEME', 'neko')
 
 for a in eas.get_all_level_actors():
     if str(a.get_folder_path()).startswith('Dressing/Cards'): eas.destroy_actor(a)
@@ -55,7 +57,7 @@ def card(mat, x, y, z, w, h, roll=0.0, pitch=90.0, yaw=0.0, folder='Dressing/Car
     a.set_folder_path(folder); return a
 
 # playbills pasted on the back wall / flats, a director note pinned on a flat, tickets on the floor line
-for x in (-1900, 300, 2600, 4100):
+for x in ((-1900, 300, 2600, 4100) if THEME == 'neko' else (3900,)):
     card(M_PB, x + random.uniform(-80, 80), -1240, 260 + random.uniform(-20, 30), 160, 240, roll=random.uniform(-6, 6))
 card(M_DN, -1500, -600, 210, 150, 120, roll=-4)
 card(M_DN, 3300, -600, 240, 150, 120, roll=5)
@@ -63,8 +65,13 @@ for x in range(-2100, 4400, 900):
     tk = card(M_TK, x + random.uniform(-200, 200), 120 + random.uniform(-60, 60), 3, 60, 28, roll=random.uniform(-25, 25))
     tk.set_actor_rotation(unreal.Rotator(roll=0, pitch=0, yaw=random.uniform(0, 360)), False)   # lying flat on the floor
 
+if THEME != 'neko':
+    card(M_CB, -1250, -560, 230, 300, 200, roll=2)            # call sheet: Sc.1 magic show, Sc.2 talchum
+    for x in (700, 2500):
+        card(M_MR, x, -600, 200, 420, 210, roll=random.uniform(-2, 2))   # talchum masks waiting for stage 2
+
 # audience: a black row of heads right in front of the stage (nearest layer), bottom of frame
-for x in range(-3400, 5600, 2000):
+for x in (range(-3400, 5600, 2000) if THEME == 'neko' else ()):
     card(M_AU, x, 1350, -205, 2000, 390, folder='Dressing/Cards')
 
 # ghost light: bare bulb on a stand, down-stage left (the traditional theatre safety light)

@@ -6,6 +6,7 @@
 #include "FCNekormancerProp.h"
 #include "FCStageFrame.h"
 #include "FCStageShow.h"
+#include "FCLevelFlow.h"
 #include "Camera/CameraComponent.h"
 #include "Engine/StaticMeshActor.h"
 #include "Engine/StaticMesh.h"
@@ -58,7 +59,15 @@ void AFCGameMode::BeginPlay()
 		FHitResult Hit;
 		const float FloorZ = GetWorld()->LineTraceSingleByChannel(Hit, Start, Start - FVector(0, 0, 3000.f), ECC_Visibility, Q) ? Hit.ImpactPoint.Z : Base.Z - 45.f;
 		FActorSpawnParameters SP; SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-		GetWorld()->SpawnActor<AFCNekormancerProp>(FVector(Start.X, Start.Y, FloorZ), FRotator::ZeroRotator, SP);
+		AFCNekormancerProp* Boss = GetWorld()->SpawnActor<AFCNekormancerProp>(FVector(Start.X, Start.Y, FloorZ), FRotator::ZeroRotator, SP);
+		// Backstage rehearsal map: the boss exists (flow code expects one) but is asleep and invisible.
+		if (Boss && FCLevelFlow::IsRehearsalMap(this))
+		{
+			Boss->SetDormant(true);
+			Boss->SetActorHiddenInGame(true);
+			Boss->SetActorEnableCollision(false);
+			Boss->SetActorTickEnabled(false);
+		}
 		GetWorld()->SpawnActor<AFCStageShow>(FVector::ZeroVector, FRotator::ZeroRotator, SP);  // [StageShow] boss entrance/exit staging
 
 	}
