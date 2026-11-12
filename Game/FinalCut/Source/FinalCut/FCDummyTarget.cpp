@@ -34,6 +34,11 @@ void AFCDummyTarget::ReceiveFCHit(float Damage, int32 Stage, const FVector& Dir)
 	OffVel += FVector(Dir.X, 0.f, 0.f).GetSafeNormal() * KnockSpeed * K + FVector(0, 0, 40.f * K);  // shove + hop
 }
 
+void AFCDummyTarget::ReceiveFCKnockback(const FVector& Impulse)
+{
+	OffVel += FVector(Impulse.X, 0.f, 0.f) * 0.5f;
+}
+
 void AFCDummyTarget::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);

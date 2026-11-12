@@ -24,6 +24,8 @@ public:
 	FVector2D GetSizeCm() const { return SizeCm; }
 	/** Extra scale multiplier (e.g. hit punch) on top of the fixed pixel size. */
 	void SetScaleMul(const FVector2D& Mul);
+	/** Tilt in the XZ plane (positive = top toward +X). */
+	void SetTiltDeg(float Deg);
 
 	UPROPERTY(EditAnywhere, Category = "Sprite") bool bPivotBottom = false;
 	UPROPERTY(EditAnywhere, Category = "Sprite") float CmPerTexel = 5.f;

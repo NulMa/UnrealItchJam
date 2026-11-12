@@ -40,6 +40,8 @@ public:
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> MID;
 
 	void SetFlash(float F);
+	/** Smear stretch along the weapon's long axis. */
+	void SetStretch(float S) { SetActorScale3D(FVector(S, 1.f, 1.f)); }
 	/** Ribbon from world-space (inner, tip) sample pairs, oldest first; alpha fades to 0 at the oldest. Empty clears. */
 	void UpdateTrail(const TArray<FVector>& Inner, const TArray<FVector>& Tip);
 

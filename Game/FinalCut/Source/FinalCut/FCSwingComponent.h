@@ -85,6 +85,13 @@ public:
 	float GetOmega() const { return Omega; }
 	float GetTheta() const { return Theta; }
 	float GetTipSpeed() const;
+	float GetPeakOmega() const { return PeakOmega; }
+	float GetPeakTipSpeed() const;
+	FString GetPhaseText() const;
+	/** Attack body pose: true during strike+hold; duration for the sprite flipbook; lean 0..1 (strike progress). */
+	bool IsAttackPose() const { return State == EFCSwingState::Swing || State == EFCSwingState::Brake; }
+	float GetAttackPoseDur() const { return StrikeDur + HoldDur; }
+	float GetLeanAlpha() const { return State == EFCSwingState::Swing ? FMath::Clamp(StateTime / FMath::Max(StrikeDur, 0.001f), 0.f, 1.f) : 0.f; }
 	FString GetLastHitText() const { return LastHitText; }
 	float GetLastSwingDur() const { return LastSwingDur; }
 	bool IsSwinging() const { return State == EFCSwingState::Swing || State == EFCSwingState::Brake; }
@@ -106,7 +113,9 @@ private:
 	void StartTimeFx(float StopTime, bool bSlowMo);
 	bool TimeFxTick(float RealDt);
 	void PlaceWeapon(float ThetaDeg) const;
-	void RecordTrail(float Dt);
+	void AgeTrail(float Dt);
+	void AddTrailSample();
+	void Approach(float Target, float K, float h);
 
 	EFCSwingState State = EFCSwingState::Rest;
 	float Theta = -30.f, Omega = 0.f, StateTime = 0.f;
@@ -117,6 +126,11 @@ private:
 	double LeftPressT = 0.0;
 	int32 Buffered = 0;  // 0 none, 1 left tap, 2 parry
 	float BufferAge = 0.f, SwingClock = 0.f, LastSwingDur = 0.f, FlashV = 0.f;
+	// Authored swing curve (Windup = anticipation, Swing = strike, Brake = impact hold, Recover)
+	float AnticDur = 0.1f, StrikeDur = 0.08f, HoldDur = 0.08f, RecoverDur = 0.2f;
+	float AnticFrom = 0.f, AnticTo = 0.f, StrikeA = 0.f, StrikeE = 0.f, OvDeg = 0.f, PlannedPeak = 1.f;
+	float PeakOmega = 0.f, StretchCur = 1.f, TrailWide = 0.f;
+	bool bHitThisSwing = false, bHoldExtended = false;
 	TArray<FVector> TrailInner, TrailTip;
 	TArray<float> TrailAge;
 	TSet<TObjectPtr<AActor>> HitActors;

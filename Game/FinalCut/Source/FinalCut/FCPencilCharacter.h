@@ -25,6 +25,8 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Test") void TestSwingPress();
 	UFUNCTION(BlueprintCallable, Category = "Test") void TestSwingRelease();
 	void AddCameraShake(float AmpCm, float Duration);
+	/** Directional camera shove (XZ), decays over ~0.15 s real time. */
+	void AddCameraKick(const FVector& Dir, float AmpCm);
 	void SelectPreset(int32 Index);
 	/** Training-dummy strike landed on the player (no damage): HIT text, red flash, small knockback. */
 	void OnStruck(const FVector& KnockDir);
@@ -86,6 +88,9 @@ private:
 	UPROPERTY() TObjectPtr<UTexture2D> TexIdle;
 	UPROPERTY() TObjectPtr<UTexture2D> TexRun;
 	UPROPERTY() TObjectPtr<UTexture2D> TexJump;
+	UPROPERTY() TObjectPtr<UTexture2D> TexAttack;
+	FVector CamKick = FVector::ZeroVector;
+	float LeanDeg = 0.f;
 	float HurtLeft = 0.f;
 	float ShakeAmp = 0.f, ShakeDur = 0.1f, ShakeLeft = 0.f;
 };

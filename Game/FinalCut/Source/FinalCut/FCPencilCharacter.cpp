@@ -46,6 +46,8 @@ AFCPencilCharacter::AFCPencilCharacter()
 	if (TI.Succeeded()) TexIdle = TI.Object;
 	if (TR.Succeeded()) TexRun = TR.Object;
 	if (TJ.Succeeded()) TexJump = TJ.Object;
+	static ConstructorHelpers::FObjectFinder<UTexture2D> TA(TEXT("/Game/AniDoodle/Sprites/Pencilius_Attack_1.Pencilius_Attack_1"));
+	if (TA.Succeeded()) TexAttack = TA.Object;
 
 
 	Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("Camera"));
@@ -212,7 +214,9 @@ void AFCPencilCharacter::Tick(float DeltaTime)
 	if (!FMath::IsFinite(CamDist)) CamDist = CamDistTarget;
 	if (!FMath::IsFinite(Shake.X) || !FMath::IsFinite(Shake.Z)) Shake = FVector::ZeroVector;
 	CamPos.Y = Target.Y;
-	Camera->SetWorldLocation(CamPos + Shake);
+	CamKick *= FMath::Exp(-RealDt * 18.f);
+	if (!FMath::IsFinite(CamKick.X) || !FMath::IsFinite(CamKick.Z)) CamKick = FVector::ZeroVector;
+	Camera->SetWorldLocation(CamPos + Shake + CamKick);
 	UpdateSprite();
 	if (HurtLeft > 0.f) { HurtLeft -= RealDt; if (HurtLeft <= 0.f) Sprite->SetTint(FLinearColor::White); }
 
@@ -226,17 +230,31 @@ void AFCPencilCharacter::Tick(float DeltaTime)
 	if (Weapon && GEngine)
 	{
 		GEngine->AddOnScreenDebugMessage(1000, 0.f, FColor::Cyan, FString::Printf(
-			TEXT("[%d] %s   M %.1f kg  I %.3f kg m2  R %.2f m\nomega %.1f rad/s   tip speed %.1f m/s\nstate: %s   charge %.0f%%\nlast: %s\nswing time %.3f s   iframes %d   debug(H) %d\nKeys: A/D move, Space jump, Shift dash, LMB tap swing (down/up combo), LMB hold charge, RMB parry (window starts on press; watch weapon flash), 1-4 weapon, H hitboxes"),
+			TEXT("[%d] %s   M %.1f kg  I %.3f kg m2  R %.2f m\nomega %.1f rad/s   tip speed %.1f m/s\nstate: %s   charge %.0f%%\nlast: %s\n%s\niframes %d   debug(H) %d\nKeys: A/D move, Space jump, Shift dash, LMB tap swing (down/up combo), LMB hold charge, RMB parry (window starts on press; watch weapon flash), 1-4 weapon, H hitboxes"),
 			PresetIdx + 1, *Weapon->PresetName, Weapon->Mass, Weapon->Inertia, Weapon->Reach,
-			Swing->GetOmega(), Swing->GetTipSpeed(), *Swing->GetStateText(), Swing->GetCharge() * 100.f, *Swing->GetLastHitText(), Swing->GetLastSwingDur(), bInvulnerable ? 1 : 0, GFCDebugHitboxes ? 1 : 0));
+			Swing->GetOmega(), Swing->GetTipSpeed(), *Swing->GetStateText(), Swing->GetCharge() * 100.f, *Swing->GetLastHitText(), *Swing->GetPhaseText(), bInvulnerable ? 1 : 0, GFCDebugHitboxes ? 1 : 0));
 	}
 }
 
 void AFCPencilCharacter::UpdateSprite()
 {
-	UTexture2D* T = TexIdle; int32 Frames = 2;
+	UTexture2D* T = TexIdle; int32 Frames = 2; float Fps = 8.f;
 	if (GetCharacterMovement()->IsFalling()) { T = TexJump; Frames = 2; }
 	else if (FMath::Abs(GetVelocity().X) > 20.f) { T = TexRun; Frames = 3; }
-	Sprite->SetSprite(T, Frames, 8.f);
+	float LeanTarget = 0.f;
+	if (TexAttack && Swing && Swing->IsAttackPose())
+	{
+		T = TexAttack; Frames = 3; Fps = 3.f / FMath::Max(0.05f, Swing->GetAttackPoseDur());  // plays once over strike+hold
+		LeanTarget = 5.f * Swing->GetLeanAlpha();
+	}
+	LeanDeg = FMath::Lerp(LeanDeg, LeanTarget, 1.f - FMath::Exp(-FApp::GetDeltaTime() * 30.f));
+	Sprite->SetTiltDeg(LeanDeg * (bFacingRight ? 1.f : -1.f));
+	Sprite->SetSprite(T, Frames, Fps);
 	Sprite->SetFlip(bFacingRight != bSpriteFacesRight);
+}
+
+void AFCPencilCharacter::AddCameraKick(const FVector& Dir, float AmpCm)
+{
+	const FVector D = FVector(Dir.X, 0.f, Dir.Z).GetSafeNormal();
+	CamKick = D * AmpCm;
 }

@@ -18,6 +18,7 @@ public:
 
 	/** Stage: 0 small / 1 medium / 2 large. Dir = world impact direction. */
 	virtual void ReceiveFCHit(float Damage, int32 Stage, const FVector& Dir) override;
+	virtual void ReceiveFCKnockback(const FVector& Impulse) override;
 
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> Body;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UTextRenderComponent> Label;

@@ -17,4 +17,6 @@ class IFCHittable
 	GENERATED_BODY()
 public:
 	virtual void ReceiveFCHit(float Damage, int32 Stage, const FVector& Dir) = 0;
+	/** Extra shove from a swing (cm/s impulse, XZ). Default: ignored. */
+	virtual void ReceiveFCKnockback(const FVector& Impulse) {}
 };

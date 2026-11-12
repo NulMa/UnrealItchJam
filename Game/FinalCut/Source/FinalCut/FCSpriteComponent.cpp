@@ -101,3 +101,9 @@ void UFCSpriteComponent::ApplyLocation()
 {
 	SetRelativeLocation(Anchor + (bPivotBottom ? FVector(0.0, 0.0, SizeCm.Y * ScaleMul.Y * 0.5) : FVector::ZeroVector));
 }
+
+void UFCSpriteComponent::SetTiltDeg(float Deg)
+{
+	if (!FMath::IsFinite(Deg)) Deg = 0.f;
+	SetRelativeRotation(FQuat(FVector(0.f, 1.f, 0.f), FMath::DegreesToRadians(Deg)) * FQuat(FRotator(0.f, 0.f, 90.f)));
+}
