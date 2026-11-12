@@ -93,6 +93,7 @@ private:
 	void ZoomIn() { CamDistTarget = FMath::Clamp(CamDistTarget * 0.9f, CamDistMin, CamDistMax); }
 	void ZoomOut() { CamDistTarget = FMath::Clamp(CamDistTarget / 0.9f, CamDistMin, CamDistMax); }
 	void UpdateSprite();
+	bool bAttackAnimPlaying = false;
 	void P1() { SelectPreset(0); }
 	void P2() { SelectPreset(1); }
 	void P3() { SelectPreset(2); }

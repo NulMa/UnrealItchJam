@@ -39,7 +39,7 @@ private:
 		bool bActive = false, bPixel = true;
 		FVector World = FVector::ZeroVector;
 		FString Text;
-		FLinearColor Col = FLinearColor::White;
+		FLinearColor Col = FLinearColor(0.10f, 0.086f, 0.07f, 1.f);
 		int32 Size = 20;
 		double Start = 0.0;
 		float Life = 1.f, Rise = 50.f, Tilt = 0.f;

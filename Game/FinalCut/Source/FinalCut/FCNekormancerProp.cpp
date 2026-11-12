@@ -13,6 +13,7 @@
 #include "DrawDebugHelpers.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/Texture2D.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "UObject/ConstructorHelpers.h"
 
 namespace
@@ -128,6 +129,18 @@ void AFCNekormancerProp::BeginPlay()
 	Body->SetAnchor(FVector(0, -30, 0));  // slightly behind hands/weapon (camera is at +Y)
 	HX[0] = -HandSpread; HX[1] = HandSpread; HZ[0] = HZ[1] = HandHeight;
 	BossHP = MaxHP;
+
+	// Depth ink: body sits far back (light graphite), hands / baits / lines / cats in front (dark ink).
+	Body->SetInkColor(UFCSpriteComponent::DepthInk(-300.f));
+	for (UFCSpriteComponent* C : { HandA.Get(), HandB.Get(), BaitA.Get(), BaitB.Get() }) C->SetInkColor(UFCSpriteComponent::DepthInk(0.f));
+	if (UMaterialInterface* Solid = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/FinalCut/Materials/M_SolidUnlit.M_SolidUnlit")))
+		for (UStaticMeshComponent* L : { LineA.Get(), LineB.Get() })
+		{
+			UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(Solid, L);
+			M->SetVectorParameterValue(TEXT("Color"), UFCSpriteComponent::DepthInk(0.f));
+			L->SetMaterial(0, M);
+			L->SetRenderCustomDepth(true); L->SetCustomDepthStencilValue(1);  // keep the dark line out of the PP blank-paper threshold
+		}
 }
 
 namespace
@@ -361,9 +374,8 @@ void AFCNekormancerProp::Die()
 	Step = EStep::Dead; Pat = EPat::None;
 	SetPartTint(FLinearColor::White, true, true);
 	for (TActorIterator<AFCCat> It(GetWorld()); It; ++It) It->Destroy();
-	if (UTexture2D* T = FCLoadTex(TEXT("Nekormancer_Dead"))) Body->SetSprite(T, 4, 8.f);
-	for (UFCSpriteComponent* C : { HandA.Get(), HandB.Get(), BaitA.Get(), BaitB.Get() }) C->SetVisibility(false);
-	LineA->SetVisibility(false); LineB->SetVisibility(false);
+	DeadT = 0.f;
+	if (UTexture2D* T = FCLoadTex(TEXT("Nekormancer_Dead"))) Body->PlayOnce(T, 5, 6.f);
 	UE_LOG(LogTemp, Log, TEXT("FC: THAT'S A WRAP! (boss defeated)"));
 	UFCHUDWidget::NotifyWrap();
 	// Slow-mo for 0.5 real seconds (re-asserted every real tick so other hit-stop users can't cut it short).
@@ -390,6 +402,8 @@ void AFCNekormancerProp::ResetBoss()
 	if (UTexture2D* T = FCLoadTex(TEXT("Nekormancer_Body"))) Body->SetSprite(T, 4, 10.f);
 	for (UFCSpriteComponent* C : { HandA.Get(), HandB.Get(), BaitA.Get(), BaitB.Get() }) C->SetVisibility(true);
 	LineA->SetVisibility(true); LineB->SetVisibility(true);
+	DeadT = -1.f; Body->SetVisibility(true);
+	for (UFCSpriteComponent* C : { HandA.Get(), HandB.Get(), BaitA.Get(), BaitB.Get() }) C->SetScaleMul(FVector2D(1.0, 1.0));
 	SetPartTint(FLinearColor::White, true, true);
 }
 
@@ -400,6 +414,20 @@ void AFCNekormancerProp::Tick(float DeltaTime)
 	Time += DeltaTime;
 	if (Body->GetSizeCm().IsZero()) return;
 	UpdateAI(DeltaTime);
+
+	// Death: hands / baits / lines shrink away, body plays the 5-frame clip (6 fps) then hides 0.4 s after the last frame.
+	if (DeadT >= 0.f)
+	{
+		DeadT += DeltaTime;
+		const float F = FMath::Clamp(DeadT / 0.4f, 0.f, 1.f);
+		for (UFCSpriteComponent* C : { HandA.Get(), HandB.Get(), BaitA.Get(), BaitB.Get() })
+		{
+			C->SetScaleMul(FVector2D(1.0 - 0.9 * F, 1.0 - 0.9 * F));
+			if (F >= 1.f) C->SetVisibility(false);
+		}
+		if (F >= 1.f) { LineA->SetVisibility(false); LineB->SetVisibility(false); }
+		if (DeadT >= 5.f / 6.f + 0.4f) Body->SetVisibility(false);
+	}
 
 	// Damped scale punch + flash decay.
 	PunchVel += (-250.f * Punch - 18.f * PunchVel) * DeltaTime;

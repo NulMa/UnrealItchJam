@@ -19,6 +19,11 @@ public:
 	void SetFlip(bool bFlip);
 	void SetFlash(float Flash);
 	void SetTint(const FLinearColor& Tint);
+	void SetInkColor(const FLinearColor& Ink);
+	/** Play a clip once from now and hold the last frame (SetSprite restores looping). */
+	void PlayOnce(UTexture2D* Tex, int32 Frames, float FPS);
+	/** Ink value by depth: RelY >= 0 (near camera) dark ink, 300 cm further back (RelY = -300) light graphite. */
+	static FLinearColor DepthInk(float RelY);
 	/** Relative location of the pivot (bottom-center if bPivotBottom, else center). */
 	void SetAnchor(const FVector& RelLoc);
 	FVector2D GetSizeCm() const { return SizeCm; }
@@ -41,6 +46,7 @@ private:
 	float CurFPS = 0.f;
 	bool bFlipState = false;
 	float FlashState = 0.f;
+	FLinearColor InkState = FLinearColor(0.05f, 0.045f, 0.04f, 1.f);
 	FVector2D SizeCm = FVector2D::ZeroVector;
 	FVector2D ScaleMul = FVector2D(1.0, 1.0);
 	FVector Anchor = FVector::ZeroVector;

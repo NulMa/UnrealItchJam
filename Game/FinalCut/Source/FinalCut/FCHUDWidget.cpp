@@ -119,7 +119,7 @@ void UFCHUDWidget::PaintAll(const FGeometry& G, FSlateWindowElementList& Out, in
 		const float BT = Sz.Y * 0.035f;
 		for (int32 i = 0; i < Bands; ++i)
 		{
-			const FLinearColor C(0.f, 0.f, 0.f, 0.5f * V * (1.f - (float)i / Bands));
+			const FLinearColor C(0.10f, 0.086f, 0.07f, 0.5f * V * (1.f - (float)i / Bands));
 			P.Box(0, i * BT, Sz.X, BT, C);
 			P.Box(0, Sz.Y - (i + 1) * BT, Sz.X, BT, C);
 			P.Box(0, i * BT, BT, Sz.Y, C);
@@ -310,7 +310,7 @@ void UFCHUDWidget::PaintAll(const FGeometry& G, FSlateWindowElementList& Out, in
 		{
 			const float A = FMath::Min(1.f, Age / 0.3f) * (1.f - EaseIn((Age - 8.f) / 1.f));
 			const float Sc = Age < 0.2f ? FMath::Lerp(1.5f, 1.f, EaseOut(Age / 0.2f)) : 1.f;
-			P.Box(0, Sz.Y * 0.2f, Sz.X, Sz.Y * 0.24f, WithA(ColBg, 0.55f * A));
+			P.Box(0, Sz.Y * 0.2f, Sz.X, Sz.Y * 0.24f, WithA(ColBg, 0.8f * A));
 			P.Text(TEXT("THAT'S A WRAP!"), Font(EFont::Title, 140, 3), FVector2f(Sz.X * 0.5f, Sz.Y * 0.28f), WithA(ColLine, A), FVector2f(0.5f, 0.5f), -2.f, Sc);
 			P.Text(FString(TEXT("Scene 1 ")) + FString::Chr(0x2014) + TEXT(" final cut"), Font(EFont::Body, 36, 2), FVector2f(Sz.X * 0.5f, Sz.Y * 0.28f + 100.f), WithA(ColGrayLt, A), FVector2f(0.5f, 0.5f));
 		}

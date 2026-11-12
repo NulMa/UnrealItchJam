@@ -83,7 +83,7 @@ public:
 		const float Full = N * C;
 
 		// graph paper: dark sheet, light-gray rules, heavier every 4th line
-		P.Box(0, 0, Full, Full, Srgb(0x1B, 0x1B, 0x21));
+		P.Box(0, 0, Full, Full, Srgb(0xE6, 0xD6, 0xB0));
 		for (int32 i = 0; i <= N; ++i)
 		{
 			const FLinearColor Col = WithA(ColGrayLt, (i % 4 == 0) ? 0.55f : 0.22f);
@@ -92,7 +92,7 @@ public:
 		}
 		P.Frame(-1, -1, Full + 2, Full + 2, 1.f, ColGrayLt);
 
-		static const FLinearColor Base[4] = { FLinearColor::Black, ColLine, ColGrayLt, FLinearColor::Black };
+		static const FLinearColor Base[4] = { FLinearColor::Black, FLinearColor(0.88f, 0.85f, 0.78f), FLinearColor(0.55f, 0.53f, 0.50f), FLinearColor(0.12f, 0.11f, 0.10f) };
 		for (int32 y = 0; y < N; ++y)
 			for (int32 x = 0; x < N; ++x)
 			{
@@ -100,8 +100,8 @@ public:
 				if (!V) continue;
 				FLinearColor Col = Base[V];
 				if (E->ShowHeat()) Col = FMath::Lerp(Col, HeatColor(E->GetHeatT(x, y)), V == 3 ? 0.9f : 0.85f);
-				if (V == 3) P.Box(x * C + 2, y * C + 2, C - 4, C - 4, ColLine);  // 1 px white border on black dots
-				const float In = V == 3 ? 3.f : 2.f;
+				P.Box(x * C + 1, y * C + 1, C - 2, C - 2, ColLine);  // ink border on every dot
+				const float In = 3.f;
 				P.Box(x * C + In, y * C + In, C - 2 * In, C - 2 * In, Col);
 			}
 		// Handle marker
@@ -244,7 +244,7 @@ public:
 		if (!E) return LayerId;
 		FPainter P{ G, Out, LayerId };
 		const FVector2f Sz = G.GetLocalSize();
-		P.Box(0, 0, Sz.X, Sz.Y, Srgb(0x1B, 0x1B, 0x21));
+		P.Box(0, 0, Sz.X, Sz.Y, Srgb(0xE6, 0xD6, 0xB0));
 		P.Frame(0, 0, Sz.X, Sz.Y, 1.f, ColGrayDk);
 		P.Text(TEXT("PREVIEW"), Font(EFont::Body, 14), FVector2f(8, 4), ColGrayLt, FVector2f(0, 0));
 		if (!E->HasStats() || E->GetPreviewCells().Num() == 0)
@@ -275,7 +275,7 @@ public:
 			for (const FFCPreviewCell& C : E->GetPreviewCells())
 			{
 				const float X = C.P.X * Cs - C.P.Y * Sn, Z = C.P.X * Sn + C.P.Y * Cs;
-				FLinearColor Col = bLive ? (C.V == 1 ? ColLine : (C.V == 2 ? ColGrayLt : Srgb(0x2A, 0x2A, 0x30))) : ColGrayLt;
+				FLinearColor Col = bLive ? (C.V == 1 ? FLinearColor(0.88f, 0.85f, 0.78f) : (C.V == 2 ? FLinearColor(0.55f, 0.53f, 0.50f) : FLinearColor(0.12f, 0.11f, 0.10f))) : ColGrayLt;
 				P.RotBox(HX + X * Scale, HY - Z * Scale, CellPxSz + 0.6f, CellPxSz + 0.6f, -Th, WithA(Col, Alpha));
 			}
 		};
@@ -340,9 +340,9 @@ void UFCWeaponEditorWidget::StyleBtn(UButton* B, bool bSelected) const
 	auto Br = [](const FLinearColor& C) { FSlateBrush Bsh; Bsh.DrawAs = ESlateBrushDrawType::Image; Bsh.TintColor = FSlateColor(C); return Bsh; };
 	FButtonStyle St;
 	St.SetNormal(Br(bSelected ? ColAccent : ColGrayDk));
-	St.SetHovered(Br(bSelected ? Srgb(0xFF, 0x7E, 0x4D) : Srgb(0x56, 0x56, 0x5E)));
-	St.SetPressed(Br(bSelected ? Srgb(0xCC, 0x46, 0x18) : Srgb(0x2A, 0x2A, 0x2F)));
-	St.SetDisabled(Br(Srgb(0x22, 0x22, 0x26)));
+	St.SetHovered(Br(bSelected ? Srgb(0xFF, 0x7E, 0x4D) : Srgb(0xD0, 0xBC, 0x90)));
+	St.SetPressed(Br(bSelected ? Srgb(0xCC, 0x46, 0x18) : Srgb(0xA8, 0x94, 0x6A)));
+	St.SetDisabled(Br(Srgb(0xB8, 0xA8, 0x88)));
 	St.SetNormalPadding(FMargin(12.f, 4.f, 12.f, 4.f));
 	St.SetPressedPadding(FMargin(12.f, 5.f, 12.f, 3.f));
 	B->SetStyle(St);
@@ -368,16 +368,16 @@ void UFCWeaponEditorWidget::BuildLayout()
 	FSlateBrush Solid; Solid.DrawAs = ESlateBrushDrawType::Image; Solid.TintColor = FSlateColor(FLinearColor::White);
 
 	UBorder* Dim = WT->ConstructWidget<UBorder>(UBorder::StaticClass());
-	Dim->SetBrush(Solid); Dim->SetBrushColor(FLinearColor(0.f, 0.f, 0.f, 0.6f));
+	Dim->SetBrush(Solid); Dim->SetBrushColor(FLinearColor(0.10f, 0.086f, 0.07f, 0.4f));
 	if (UCanvasPanelSlot* S = Root->AddChildToCanvas(Dim)) { S->SetAnchors(FAnchors(0, 0, 1, 1)); S->SetOffsets(FMargin(0)); }
 
 	// panel = 2px light outline around a near-black sheet
 	UBorder* Outline = WT->ConstructWidget<UBorder>(UBorder::StaticClass());
-	Outline->SetBrush(Solid); Outline->SetBrushColor(ColGrayLt);
+	Outline->SetBrush(Solid); Outline->SetBrushColor(ColLine);
 	Outline->SetPadding(FMargin(2.f));
 	if (UCanvasPanelSlot* S = Root->AddChildToCanvas(Outline)) { S->SetAnchors(FAnchors(0.5f, 0.5f)); S->SetAlignment(FVector2D(0.5f, 0.5f)); S->SetAutoSize(true); S->SetPosition(FVector2D::ZeroVector); }
 	UBorder* Panel = WT->ConstructWidget<UBorder>(UBorder::StaticClass());
-	Panel->SetBrush(Solid); Panel->SetBrushColor(ColBg);
+	Panel->SetBrush(Solid); Panel->SetBrushColor(WithA(ColBg, 0.92f));
 	Panel->SetPadding(FMargin(20.f, 14.f, 20.f, 16.f));
 	Outline->SetContent(Panel);
 

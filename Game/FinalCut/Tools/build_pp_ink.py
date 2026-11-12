@@ -6,7 +6,7 @@ import unreal
 CFG = dict(
     ink=(0.10, 0.085, 0.07, 1), paper=(0.90, 0.84, 0.69, 1),
     width=1.5, boil=1.2, saturation=0.3, paper_scale=3.0, crumple=0.22,
-    void_lum=0.12,          # non-stencil pixels darker than this become blank paper (backdrop/sky)
+    void_lum=0.03,          # non-stencil pixels darker than this become blank paper (backdrop/sky)
     tint=(1.0, 0.95, 0.82),  # old-paper yellow tint
 )
 

@@ -5,10 +5,10 @@
 /** UI style: palette + typography (see docs/ui-ux.md). */
 namespace FCUI
 {
-	inline const FLinearColor ColBg = FLinearColor::FromSRGBColor(FColor(0x14, 0x14, 0x18));
-	inline const FLinearColor ColLine = FLinearColor::FromSRGBColor(FColor(0xED, 0xED, 0xED));
-	inline const FLinearColor ColGrayLt = FLinearColor::FromSRGBColor(FColor(0x8A, 0x8A, 0x90));
-	inline const FLinearColor ColGrayDk = FLinearColor::FromSRGBColor(FColor(0x3A, 0x3A, 0x40));
+	inline const FLinearColor ColBg = FLinearColor::FromSRGBColor(FColor(0xD9, 0xC7, 0x9E));
+	inline const FLinearColor ColLine = FLinearColor::FromSRGBColor(FColor(0x1A, 0x16, 0x12));
+	inline const FLinearColor ColGrayLt = FLinearColor::FromSRGBColor(FColor(0x6E, 0x64, 0x55));
+	inline const FLinearColor ColGrayDk = FLinearColor::FromSRGBColor(FColor(0xC2, 0xAE, 0x82));
 	inline const FLinearColor ColAccent = FLinearColor::FromSRGBColor(FColor(0xFF, 0x5A, 0x1F));
 	inline const FLinearColor ColCyan = FLinearColor::FromSRGBColor(FColor(0x36, 0xE0, 0xE0));
 

@@ -41,7 +41,7 @@ void AFCDotWeapon::UpdateTrail(const TArray<FVector>& Inner, const TArray<FVecto
 		V.Add(Inner[i]); V.Add(Tip[i]);
 		Nrm.Add(FVector(0, 1, 0)); Nrm.Add(FVector(0, 1, 0));
 		UV.Add(FVector2D(0, 0)); UV.Add(FVector2D(1, 0));
-		C.Add(FLinearColor(1.f, 1.f, 1.f, A * 0.5f)); C.Add(FLinearColor(1.f, 1.f, 1.f, A));
+		C.Add(FLinearColor(0.16f, 0.14f, 0.12f, A * 0.5f)); C.Add(FLinearColor(0.16f, 0.14f, 0.12f, A));
 		if (i > 0)
 		{
 			const int32 b = (i - 1) * 2;
@@ -159,7 +159,7 @@ void AFCDotWeapon::BuildFromArt(const TArray<FString>& Rows, const FString& Name
 		if (r < 0 || r >= H || c < 0 || c >= MaxGrid || !Rows[r].IsValidIndex(c)) return 0;
 		switch (Rows[r][c]) { case 'w': return 1; case 'g': case 'H': return 2; case 'b': return 3; default: return 0; }
 	};
-	static const FLinearColor CellColor[] = { FLinearColor::Black, FLinearColor(0.95f, 0.95f, 0.95f), FLinearColor(0.55f, 0.55f, 0.55f), FLinearColor(0.10f, 0.10f, 0.16f) };
+	static const FLinearColor CellColor[] = { FLinearColor::Black, FLinearColor(0.88f, 0.85f, 0.78f), FLinearColor(0.55f, 0.53f, 0.50f), FLinearColor(0.12f, 0.11f, 0.10f) };
 	auto CellPos = [&](int32 r, int32 c) { return FVector2D((c + 0.5f) * CellCm, (H - 1 - r + 0.5f) * CellCm); };
 
 	FFCWeaponProps P;

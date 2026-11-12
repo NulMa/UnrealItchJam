@@ -358,7 +358,11 @@ void AFCPencilCharacter::UpdateSprite()
 	}
 	LeanDeg = FMath::Lerp(LeanDeg, LeanTarget, 1.f - FMath::Exp(-FApp::GetDeltaTime() * 30.f));
 	Sprite->SetTiltDeg(LeanDeg * (bFacingRight ? 1.f : -1.f));
-	Sprite->SetSprite(T, Frames, Fps);
+	if (T == TexAttack && TexAttack)
+	{
+		if (!bAttackAnimPlaying) { bAttackAnimPlaying = true; Sprite->PlayOnce(T, Frames, Fps); }  // restarts at strike start, holds last frame
+	}
+	else { bAttackAnimPlaying = false; Sprite->SetSprite(T, Frames, Fps); }
 	Sprite->SetFlip(bFacingRight != bSpriteFacesRight);
 }
 

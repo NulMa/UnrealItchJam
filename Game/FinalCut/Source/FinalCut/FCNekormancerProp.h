@@ -78,6 +78,7 @@ private:
 	EStep Step = EStep::Idle;
 	EPat Pat = EPat::None, LastPat = EPat::None;
 	float StepT = 0.f;
+	float DeadT = -1.f;  // seconds since death began (-1 alive)
 	int32 DashesLeft = 0, LastBait = 0;
 	float HX[2] = { -800.f, 800.f }, HZ[2] = { 700.f, 700.f };
 	float HStartX[2] = {}, HStartZ[2] = {}, HTargX[2] = {}, HTargZ[2] = {};

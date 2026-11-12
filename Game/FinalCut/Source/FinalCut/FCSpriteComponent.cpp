@@ -16,6 +16,8 @@ UFCSpriteComponent::UFCSpriteComponent()
 	SetRelativeRotation(FRotator(0.f, 0.f, 90.f));
 	SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	SetCastShadow(false);
+	SetRenderCustomDepth(true);
+	SetCustomDepthStencilValue(1);  // sprites carry their own lines: skip PP ink outline
 }
 
 void UFCSpriteComponent::OnRegister()
@@ -35,6 +37,8 @@ void UFCSpriteComponent::EnsureMID()
 	if (CurFrames > 0) { MID->SetScalarParameterValue(TEXT("Frames"), CurFrames); MID->SetScalarParameterValue(TEXT("FPS"), CurFPS); }
 	MID->SetScalarParameterValue(TEXT("Flip"), bFlipState ? 1.f : 0.f);
 	MID->SetScalarParameterValue(TEXT("Flash"), FlashState);
+	MID->SetScalarParameterValue(TEXT("Loop"), 1.f);
+	MID->SetVectorParameterValue(TEXT("InkColor"), InkState);
 }
 
 void UFCSpriteComponent::SetSprite(UTexture2D* Tex, int32 Frames, float FPS)
@@ -46,6 +50,7 @@ void UFCSpriteComponent::SetSprite(UTexture2D* Tex, int32 Frames, float FPS)
 	CurTex = Tex; CurFrames = Frames; CurFPS = FPS;
 	if (!MID) return;
 	MID->SetScalarParameterValue(TEXT("FPS"), FPS);
+	MID->SetScalarParameterValue(TEXT("Loop"), 1.f);
 	if (bSame) return;
 	MID->SetTextureParameterValue(TEXT("Tex"), Tex);
 	MID->SetScalarParameterValue(TEXT("Frames"), Frames);
@@ -106,4 +111,27 @@ void UFCSpriteComponent::SetTiltDeg(float Deg)
 {
 	if (!FMath::IsFinite(Deg)) Deg = 0.f;
 	SetRelativeRotation(FQuat(FVector(0.f, 1.f, 0.f), FMath::DegreesToRadians(Deg)) * FQuat(FRotator(0.f, 0.f, 90.f)));
+}
+
+void UFCSpriteComponent::SetInkColor(const FLinearColor& Ink)
+{
+	InkState = Ink;
+	EnsureMID();
+	if (MID) MID->SetVectorParameterValue(TEXT("InkColor"), Ink);
+}
+
+void UFCSpriteComponent::PlayOnce(UTexture2D* Tex, int32 Frames, float FPS)
+{
+	if (!Tex) return;
+	SetSprite(Tex, Frames, FPS);
+	if (!MID) return;
+	// SetSprite early-outs on same tex; params below are always (re)set so the clip restarts.
+	MID->SetScalarParameterValue(TEXT("Loop"), 0.f);
+	MID->SetScalarParameterValue(TEXT("StartTime"), GetWorld() ? GetWorld()->GetTimeSeconds() : 0.f);
+}
+
+FLinearColor UFCSpriteComponent::DepthInk(float RelY)
+{
+	const float T = FMath::Clamp(-RelY / 300.f, 0.f, 1.f);  // 0 at/in front of reference, 1 = 300 cm back
+	return FMath::Lerp(FLinearColor(0.05f, 0.045f, 0.04f, 1.f), FLinearColor(0.30f, 0.27f, 0.23f, 1.f), T);
 }

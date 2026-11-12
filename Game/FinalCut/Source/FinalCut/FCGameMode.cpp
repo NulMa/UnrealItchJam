@@ -51,25 +51,5 @@ void AFCGameMode::BeginPlay()
 		FActorSpawnParameters SP; SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 		GetWorld()->SpawnActor<AFCNekormancerProp>(FVector(Start.X, Start.Y, FloorZ), FRotator::ZeroRotator, SP);
 
-		// Dark backdrop behind the play plane (Y = +600), 200 x 60 m.
-		UStaticMesh* Plane = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Plane.Plane"));
-		UMaterialInterface* Mat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/AniDoodle/M_SpriteFlipbook.M_SpriteFlipbook"));
-		UTexture2D* White = LoadObject<UTexture2D>(nullptr, TEXT("/Engine/EngineResources/WhiteSquareTexture.WhiteSquareTexture"));
-		if (Plane && Mat)
-		{
-			AStaticMeshActor* BG = GetWorld()->SpawnActor<AStaticMeshActor>(FVector(Base.X + 6000.f, Base.Y - 2600.f, FloorZ + 2500.f), FRotator(0.f, 0.f, 90.f), SP);
-			UStaticMeshComponent* C = BG->GetStaticMeshComponent();
-			C->SetMobility(EComponentMobility::Movable);
-			C->SetStaticMesh(Plane);
-			C->SetWorldScale3D(FVector(200.f, 60.f, 1.f));
-			C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-			C->SetCastShadow(false);
-			UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(Mat, BG);
-			if (White) M->SetTextureParameterValue(TEXT("Tex"), White);
-			M->SetScalarParameterValue(TEXT("Frames"), 1.f);
-			M->SetScalarParameterValue(TEXT("FPS"), 0.f);
-			M->SetVectorParameterValue(TEXT("Tint"), FLinearColor(0.02f, 0.02f, 0.025f, 1.f));
-			C->SetMaterial(0, M);
-		}
 	}
 }
