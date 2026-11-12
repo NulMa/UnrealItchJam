@@ -5,6 +5,7 @@
 #include "FCParryDummy.h"
 #include "FCNekormancerProp.h"
 #include "FCStageFrame.h"
+#include "FCStageShow.h"
 #include "Camera/CameraComponent.h"
 #include "Engine/StaticMeshActor.h"
 #include "Engine/StaticMesh.h"
@@ -58,6 +59,7 @@ void AFCGameMode::BeginPlay()
 		const float FloorZ = GetWorld()->LineTraceSingleByChannel(Hit, Start, Start - FVector(0, 0, 3000.f), ECC_Visibility, Q) ? Hit.ImpactPoint.Z : Base.Z - 45.f;
 		FActorSpawnParameters SP; SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 		GetWorld()->SpawnActor<AFCNekormancerProp>(FVector(Start.X, Start.Y, FloorZ), FRotator::ZeroRotator, SP);
+		GetWorld()->SpawnActor<AFCStageShow>(FVector::ZeroVector, FRotator::ZeroRotator, SP);  // [StageShow] boss entrance/exit staging
 
 	}
 }

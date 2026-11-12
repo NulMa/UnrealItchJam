@@ -45,6 +45,7 @@ void UFCSpriteComponent::SetSprite(UTexture2D* Tex, int32 Frames, float FPS)
 {
 	if (!Tex) { UE_LOG(LogTemp, Warning, TEXT("FC: SetSprite null texture")); return; }
 	Frames = FMath::Max(1, Frames);
+	SyncPlateSprite(Tex, Frames, FPS, false);
 	EnsureMID();
 	const bool bSame = (Tex == CurTex && Frames == CurFrames);
 	CurTex = Tex; CurFrames = Frames; CurFPS = FPS;
@@ -68,6 +69,7 @@ void UFCSpriteComponent::SetFlip(bool bFlip)
 {
 	if (bFlip == bFlipState && MID) return;
 	bFlipState = bFlip;
+	if (Plate) Plate->SetFlip(bFlip);
 	if (MID) MID->SetScalarParameterValue(TEXT("Flip"), bFlip ? 1.f : 0.f);
 	ApplyLocation();
 }
@@ -89,13 +91,15 @@ void UFCSpriteComponent::SetAnchor(const FVector& RelLoc)
 {
 	Anchor = RelLoc;
 	ApplyLocation();
+	if (Plate) Plate->SetAnchor(RelLoc);
 }
 
 void UFCSpriteComponent::SetScaleMul(const FVector2D& Mul)
 {
-	ScaleMul = FVector2D(FMath::IsFinite(Mul.X) ? FMath::Clamp(Mul.X, 0.1, 3.0) : 1.0, FMath::IsFinite(Mul.Y) ? FMath::Clamp(Mul.Y, 0.1, 3.0) : 1.0);
+	ScaleMul = FVector2D(FMath::IsFinite(Mul.X) ? FMath::Clamp(Mul.X, 0.1, 4.0) : 1.0, FMath::IsFinite(Mul.Y) ? FMath::Clamp(Mul.Y, 0.1, 4.0) : 1.0);
 	ApplyScale();
 	ApplyLocation();
+	if (Plate) Plate->SetScaleMul(ScaleMul * (PlateMode == 2 ? PlateScale : 1.f));
 }
 
 void UFCSpriteComponent::ApplyScale()
@@ -114,7 +118,7 @@ void UFCSpriteComponent::ApplyLocation()
 		const double Cz = FrameTexels.Y * 0.5 - (ContentRect.Min.Y + ContentRect.Max.Y) * 0.5;
 		Off += FVector(-(bFlipState ? -Cx : Cx) * CmPerTexel * ScaleMul.X, 0.0, -Cz * CmPerTexel * ScaleMul.Y);
 	}
-	SetRelativeLocation(Anchor + Off);
+	SetRelativeLocation(Anchor + Off + (bIsPlate ? FVector(0.0, -3.0, 0.0) : FVector::ZeroVector));
 }
 
 void UFCSpriteComponent::SetContentRect(int32 X0, int32 Y0, int32 X1, int32 Y1)
@@ -122,11 +126,14 @@ void UFCSpriteComponent::SetContentRect(int32 X0, int32 Y0, int32 X1, int32 Y1)
 	bHasContent = X1 > X0 && Y1 > Y0;
 	ContentRect = FIntRect(X0, Y0, X1, Y1);
 	ApplyLocation();
+	if (Plate) Plate->SetContentRect(X0, Y0, X1, Y1);
 }
 
 void UFCSpriteComponent::SetTiltDeg(float Deg)
 {
 	if (!FMath::IsFinite(Deg)) Deg = 0.f;
+	TiltState = Deg;
+	if (Plate) Plate->SetTiltDeg(Deg);
 	SetRelativeRotation(FQuat(FVector(0.f, 1.f, 0.f), FMath::DegreesToRadians(Deg)) * FQuat(FRotator(0.f, 0.f, 90.f)));
 }
 
@@ -141,6 +148,7 @@ void UFCSpriteComponent::PlayOnce(UTexture2D* Tex, int32 Frames, float FPS)
 {
 	if (!Tex) return;
 	SetSprite(Tex, Frames, FPS);
+	SyncPlateSprite(Tex, FMath::Max(1, Frames), FPS, true);
 	if (!MID) return;
 	// SetSprite early-outs on same tex; params below are always (re)set so the clip restarts.
 	MID->SetScalarParameterValue(TEXT("Loop"), 0.f);
@@ -152,4 +160,60 @@ FLinearColor UFCSpriteComponent::DepthInk(float RelY)
 	const float T = FMath::Clamp(-RelY / 300.f, 0.f, 1.f);  // 0 at/in front of reference, 1 = 300 cm back
 	// Boss reads as a slightly red-tinted white figure on the dark/gray set; further back = dimmer and more muted.
 	return FMath::Lerp(FLinearColor(1.0f, 0.86f, 0.84f, 1.f), FLinearColor(0.70f, 0.57f, 0.55f, 1.f), T);
+}
+
+void UFCSpriteComponent::EnableFill(const FLinearColor& Ink) { MakePlate(1, 1.f, Ink); }
+void UFCSpriteComponent::EnableRim(float Scale, const FLinearColor& Ink) { MakePlate(2, Scale, Ink); }
+
+void UFCSpriteComponent::MakePlate(int32 Mode, float Scale, const FLinearColor& Ink)
+{
+	if (bIsPlate || Plate || !GetOwner() || !GetAttachParent()) return;
+	PlateMode = Mode; PlateScale = Scale;
+	Plate = NewObject<UFCSpriteComponent>(GetOwner(), NAME_None, RF_Transient);
+	Plate->bIsPlate = true;
+	Plate->bPivotBottom = bPivotBottom;
+	Plate->CmPerTexel = CmPerTexel;
+	Plate->SetCustomDepthStencilValue(1);
+	Plate->SetTranslucentSortPriority(TranslucencySortPriority - 5);
+	Plate->SetInkColor(Ink);
+	Plate->AttachToComponent(GetAttachParent(), FAttachmentTransformRules::KeepRelativeTransform);
+	Plate->RegisterComponent();
+	Plate->SetFlip(bFlipState);
+	Plate->SetTiltDeg(TiltState);
+	if (bHasContent) Plate->SetContentRect(ContentRect.Min.X, ContentRect.Min.Y, ContentRect.Max.X, ContentRect.Max.Y);
+	if (CurTex) SyncPlateSprite(CurTex, CurFrames, CurFPS, false);
+	Plate->SetAnchor(Anchor);
+	Plate->SetScaleMul(ScaleMul * (PlateMode == 2 ? PlateScale : 1.f));
+	RefreshPlateVis();
+}
+
+void UFCSpriteComponent::SyncPlateSprite(UTexture2D* Tex, int32 Frames, float FPS, bool bOnce)
+{
+	if (!Plate || !Tex) return;
+	UTexture2D* T = Tex;
+	if (PlateMode == 1)
+	{
+		if (Tex != PlateSrc)
+		{
+			PlateSrc = Tex;
+			const FString N = Tex->GetName() + TEXT("_Fill");
+			PlateTex = LoadObject<UTexture2D>(nullptr, *FString::Printf(TEXT("/Game/AniDoodle/Sprites/%s.%s"), *N, *N));
+		}
+		T = PlateTex;
+	}
+	bPlateNoTex = (T == nullptr);
+	RefreshPlateVis();
+	if (!T) return;
+	if (bOnce) Plate->PlayOnce(T, Frames, FPS); else Plate->SetSprite(T, Frames, FPS);
+}
+
+void UFCSpriteComponent::RefreshPlateVis()
+{
+	if (Plate) Plate->SetVisibility(IsVisible() && !bPlateNoTex, false);
+}
+
+void UFCSpriteComponent::OnVisibilityChanged()
+{
+	Super::OnVisibilityChanged();
+	RefreshPlateVis();
 }

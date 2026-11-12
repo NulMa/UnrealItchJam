@@ -133,6 +133,8 @@ void AFCNekormancerProp::BeginPlay()
 	// Depth ink: body sits far back (light graphite), hands / baits / lines / cats in front (dark ink).
 	Body->SetInkColor(UFCSpriteComponent::DepthInk(-300.f));
 	for (UFCSpriteComponent* C : { HandA.Get(), HandB.Get(), BaitA.Get(), BaitB.Get() }) C->SetInkColor(UFCSpriteComponent::DepthInk(0.f));
+	// Solid silhouette plates (flood-filled line art) so the boss reads as a figure, not just lines.
+	for (UFCSpriteComponent* C : { Body.Get(), HandA.Get(), HandB.Get(), BaitA.Get(), BaitB.Get() }) C->EnableFill(FLinearColor(0.045f, 0.035f, 0.035f, 1.f));
 	if (UMaterialInterface* Solid = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/FinalCut/Materials/M_SolidUnlit.M_SolidUnlit")))
 		for (UStaticMeshComponent* L : { LineA.Get(), LineB.Get() })
 		{
@@ -402,6 +404,16 @@ void AFCNekormancerProp::Die()
 	}), 0.f);
 }
 
+// [StageShow] bow after death: hands come back (baits/lines stay hidden), dip down and up, then vanish again.
+void AFCNekormancerProp::SetBow(bool bOn, float DipCm)
+{
+	if (bOn && !bBowActive)
+		for (UFCSpriteComponent* C : { HandA.Get(), HandB.Get() }) { C->SetScaleMul(FVector2D(1.0, 1.0)); C->SetVisibility(true); }
+	if (!bOn && bBowActive)
+		for (UFCSpriteComponent* C : { HandA.Get(), HandB.Get() }) C->SetVisibility(false);
+	bBowActive = bOn; BowDip = bOn ? DipCm : 0.f;
+}
+
 void AFCNekormancerProp::ResetBoss()
 {
 	if (SlowHandle.IsValid()) { FTSTicker::GetCoreTicker().RemoveTicker(SlowHandle); SlowHandle.Reset(); }
@@ -414,6 +426,7 @@ void AFCNekormancerProp::ResetBoss()
 	for (UFCSpriteComponent* C : { HandA.Get(), HandB.Get(), BaitA.Get(), BaitB.Get() }) C->SetVisibility(true);
 	LineA->SetVisibility(true); LineB->SetVisibility(true);
 	DeadT = -1.f; Body->SetVisibility(true);
+	bBowActive = false; BowDip = 0.f;  // [StageShow]
 	for (UFCSpriteComponent* C : { HandA.Get(), HandB.Get(), BaitA.Get(), BaitB.Get() }) C->SetScaleMul(FVector2D(1.0, 1.0));
 	SetPartTint(FLinearColor::White, true, true);
 }
@@ -432,6 +445,7 @@ void AFCNekormancerProp::Tick(float DeltaTime)
 	{
 		DeadT += DeltaTime;
 		const float F = FMath::Clamp(DeadT / 0.4f, 0.f, 1.f);
+		if (!bBowActive)  // [StageShow] the bow keeps the hands alive
 		for (UFCSpriteComponent* C : { HandA.Get(), HandB.Get(), BaitA.Get(), BaitB.Get() })
 		{
 			C->SetScaleMul(FVector2D(1.0 - 0.9 * F, 1.0 - 0.9 * F));
@@ -456,8 +470,8 @@ void AFCNekormancerProp::Tick(float DeltaTime)
 	// Hands bob; baits hang from the bottom-centre of the hand ART on lines.
 	const float BobA = FMath::Sin(Time * BobSpeed) * BobAmp;
 	const float BobB = FMath::Sin(Time * BobSpeed + 1.7f) * BobAmp;
-	HandA->SetAnchor(FVector(Side * HX[0], 60.f, HZ[0] + BobA));
-	HandB->SetAnchor(FVector(Side * HX[1], 60.f, HZ[1] + BobB));
+	HandA->SetAnchor(FVector(Side * HX[0], 60.f, HZ[0] + BobA - BowDip));  // BowDip: [StageShow]
+	HandB->SetAnchor(FVector(Side * HX[1], 60.f, HZ[1] + BobB - BowDip));
 	FVector OA = ArtBottomCenter(HandA, RHandA, UE_ARRAY_COUNT(RHandA)); OA.X *= Side;
 	FVector OB = ArtBottomCenter(HandB, RHandB, UE_ARRAY_COUNT(RHandB)); OB.X *= Side;
 	const FVector BotA = HandA->GetRelativeLocation() + OA;

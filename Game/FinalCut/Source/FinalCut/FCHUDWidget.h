@@ -29,6 +29,8 @@ public:
 	static void NotifyWrap();
 	static void NotifyClearOverlays();
 	static void NotifyBanner(const FString& Text);
+	/** [StageShow] Stamped title card (scale-in 1.3->1, slight rotation, hold, fade). Empty Title clears it. */
+	static void NotifyTitleCard(const FString& Title, const FString& Sub, float ScaleIn = 0.15f, float Hold = 1.2f);
 	static void NotifyParry(const FVector& WorldPos);
 	/** 2-frame ink / paper inversion flash (large hits, parries). Caller rate-limits. */
 	static void NotifyImpactFrame(const FVector& WorldPos);
@@ -64,6 +66,7 @@ private:
 	FVector ImpactWorld = FVector::ZeroVector;
 	int32 TakeShown = 1;
 	FString BannerText;
+	double TitleStart = -1000.0; FString TitleText, TitleSub; float TitleScaleIn = 0.15f, TitleHold = 1.2f;  // [StageShow]
 
 	// Paint-time tracking
 	mutable int32 LastHP = -1;

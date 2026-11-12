@@ -55,6 +55,8 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Test") void ForcePattern(const FString& Name);
 
 	void ResetBoss();
+	/** [StageShow] Curtain-call bow after death: hands reappear and dip DipCm down. Off restores the hidden dead look. */
+	void SetBow(bool bOn, float DipCm);
 	/** Dormant (rehearsal): no patterns, takes no hits, dimmed standby look. */
 	void SetDormant(bool bOn);
 	bool IsDormant() const { return bDormant; }
@@ -83,6 +85,7 @@ private:
 	FVector BaitWorld(int32 I) const;
 
 	bool bDormant = true;
+	bool bBowActive = false; float BowDip = 0.f;  // [StageShow]
 	float Punch = 0.f, PunchVel = 0.f, FlashV = 0.f, FlashRate = 5.f, Time = 0.f, HandHeight = 700.f;
 	float BossHP = 300.f;
 	bool bPhase2 = false;

@@ -164,6 +164,14 @@ void UFCHUDWidget::NotifyTake(int32 Take)
 void UFCHUDWidget::NotifyCut() { if (UFCHUDWidget* H = Get()) H->CutStart = FPlatformTime::Seconds(); }
 void UFCHUDWidget::NotifyWrap() { if (UFCHUDWidget* H = Get()) H->WrapStart = FPlatformTime::Seconds(); }
 void UFCHUDWidget::NotifyClearOverlays() { if (UFCHUDWidget* H = Get()) H->CutStart = H->WrapStart = H->TakeStart = -1000.0; }
+void UFCHUDWidget::NotifyTitleCard(const FString& Title, const FString& Sub, float ScaleIn, float Hold)  // [StageShow]
+{
+	if (UFCHUDWidget* H = Get())
+	{
+		H->TitleText = Title; H->TitleSub = Sub; H->TitleScaleIn = FMath::Max(0.01f, ScaleIn); H->TitleHold = Hold;
+		H->TitleStart = Title.IsEmpty() ? -1000.0 : FPlatformTime::Seconds();
+	}
+}
 void UFCHUDWidget::NotifyBanner(const FString& Text) { if (UFCHUDWidget* H = Get()) { H->BannerText = Text; H->BannerStart = FPlatformTime::Seconds(); } }
 
 void UFCHUDWidget::AddPop(const FPop& P)
@@ -254,8 +262,9 @@ void UFCHUDWidget::PaintAll(const FGeometry& G, FSlateWindowElementList& Out, in
 		if (HP < LastHP) { for (int32 i = HP; i < LastHP && i < 8; ++i) HPLostTime[i] = Now; }
 		else if (HP > LastHP) { for (double& T : HPLostTime) T = -1000.0; }
 		LastHP = HP;
-		const float X0 = 34.f, Y0 = 26.f, W = 14.f, Step = 26.f, FullBody = 46.f, ShortBody = 14.f, TipH = 12.f;
-		const float BaseY = Y0 + 12.f + 6.f + FullBody + TipH;
+		const float K = 1.35f;  // HUD scale
+		const float X0 = 34.f * K, Y0 = 26.f * K, W = 14.f * K, Step = 26.f * K, FullBody = 46.f * K, ShortBody = 14.f * K, TipH = 12.f * K;
+		const float BaseY = Y0 + (12.f + 6.f) * K + FullBody + TipH;
 		for (int32 i = 0; i < MaxHP; ++i)
 		{
 			const float x = X0 + i * Step;
@@ -271,15 +280,16 @@ void UFCHUDWidget::PaintAll(const FGeometry& G, FSlateWindowElementList& Out, in
 				BodyCol = FMath::Lerp(ColAccent, BodyCol, t);
 			}
 			const float Top = BaseY - TipH - Body;
-			P.Box(x - 3, Top - 15, W + 6, Body + TipH + 21, WithA(ColBg, 0.55f));    // backing for legibility
-			P.Box(x, Top - 12, W, 6, bLost ? ColGrayDk : ColGrayLt);                  // eraser
-			P.Box(x, Top - 6, W, 6, ColGrayLt);                                       // ferrule
+			P.Box(x - 5, Top - 12 * K - 5, W + 10, Body + TipH + 21 * K + 8, WithA(ColBg, 0.92f));  // paper backing for legibility
+			P.Frame(x - 5, Top - 12 * K - 5, W + 10, Body + TipH + 21 * K + 8, 2.f, WithA(ColLine, 0.8f));
+			P.Box(x, Top - 12 * K, W, 6 * K, bLost ? ColGrayDk : ColAccent);          // eraser
+			P.Box(x, Top - 6 * K, W, 6 * K, ColGrayLt);                               // ferrule
 			P.Box(x, Top, W, Body, BodyCol);                                          // body
 			P.Box(x + W * 0.5f - 1.f, Top, 2.f, Body, WithA(ColGrayDk, 0.9f));        // facet line
 			for (int32 r = 0; r < 6; ++r)                                             // sharpened tip, points down
 			{
 				const float w = W * (1.f - r / 6.f);
-				P.Box(x + (W - w) * 0.5f, BaseY - TipH + r * 2.f, w, 2.f, r >= 4 ? ColBg : TipCol);
+				P.Box(x + (W - w) * 0.5f, BaseY - TipH + r * 2.f * K, w, 2.f * K, r >= 4 ? ColBg : TipCol);
 			}
 		}
 
@@ -304,19 +314,27 @@ void UFCHUDWidget::PaintAll(const FGeometry& G, FSlateWindowElementList& Out, in
 			if (BossAlpha > 0.01f)
 			{
 				const float A = BossAlpha;
-				const float SW = FMath::Min(Sz.X * 0.46f, 640.f), FW = SW / BossFrames, SX = (Sz.X - SW) * 0.5f, SY = 78.f, SH = 38.f;
-				P.Text(TEXT("NEKORMANCER"), Font(EFont::Title, 34, 2), FVector2f(Sz.X * 0.5f, 22.f), WithA(ColLine, A));
-				P.Box(SX - 4, SY - 4, SW + 8, SH + 8, WithA(ColBg, 0.6f * A));
+				const float SW = FMath::Min(Sz.X * 0.55f, 864.f), FW = SW / BossFrames, SX = (Sz.X - SW) * 0.5f, SY = 112.f, SH = 51.f;
+				{
+					const FSlateFontInfo NF = Font(EFont::Title, 46, 0);
+					const float NW = FPainter::Measure(TEXT("NEKORMANCER"), NF).X + 70.f, NX = (Sz.X - NW) * 0.5f;
+					P.Box(NX + 4, 18.f + 5, NW, 66.f, WithA(ColLine, 0.3f * A));
+					P.Box(NX, 18.f, NW, 66.f, WithA(ColBg, 0.97f * A));
+					P.Frame(NX, 18.f, NW, 66.f, 3.f, WithA(ColLine, A));
+					P.Text(TEXT("NEKORMANCER"), NF, FVector2f(Sz.X * 0.5f, 22.f), WithA(ColLine, A));
+				}
+				P.Box(SX - 5, SY - 5, SW + 10, SH + 10, WithA(ColBg, 0.92f * A));
+				P.Frame(SX - 5, SY - 5, SW + 10, SH + 10, 2.f, WithA(ColLine, A));
 				P.Box(SX, SY, SW, SH, WithA(ColGrayDk, A));
 				for (int32 h = 0; h < BossFrames * 2; ++h)  // sprocket holes
 				{
 					const float hx = SX + h * (FW * 0.5f) + FW * 0.25f - 2.f;
-					P.Box(hx, SY + 3, 4, 5, WithA(ColBg, A));
-					P.Box(hx, SY + SH - 8, 4, 5, WithA(ColBg, A));
+					P.Box(hx, SY + 4, 5, 7, WithA(ColBg, A));
+					P.Box(hx, SY + SH - 11, 5, 7, WithA(ColBg, A));
 				}
 				for (int32 i = 0; i < BossFrames; ++i)
 				{
-					const float fx = SX + i * FW + 1.5f, fy = SY + 11.f, fw = FW - 3.f, fh = SH - 22.f;
+					const float fx = SX + i * FW + 1.5f, fy = SY + 15.f, fw = FW - 3.f, fh = SH - 30.f;
 					if (i < Fill) P.Box(fx, fy, fw, fh, WithA(ColLine, A));
 					else
 					{
@@ -325,13 +343,13 @@ void UFCHUDWidget::PaintAll(const FGeometry& G, FSlateWindowElementList& Out, in
 						if (la >= 0.f && la < 0.45f)
 						{
 							const float t = la / 0.45f;
-							P.Box(fx, fy + t * 22.f, fw, fh, WithA(ColAccent, (1.f - t) * A));  // torn-out frame falls and fades
+							P.Box(fx, fy + t * 30.f, fw, fh, WithA(ColAccent, (1.f - t) * A));  // torn-out frame falls and fades
 						}
 					}
 				}
 				const float CutX = SX + (BossFrames / 2) * FW;
-				P.Box(CutX - 1.f, SY - 7, 2.f, SH + 14, WithA(ColLine, A));
-				P.Text(TEXT("CUT"), Font(EFont::Pixel, 10, 1), FVector2f(CutX, SY + SH + 8), WithA(ColGrayLt, A));
+				P.Box(CutX - 1.5f, SY - 9, 3.f, SH + 18, WithA(ColAccent, A));
+				P.Text(TEXT("PHASE 2"), Font(EFont::Pixel, 13, 1), FVector2f(CutX, SY + SH + 12), WithA(ColLine, A));  // marks the half-HP phase change
 			}
 		}
 
@@ -358,6 +376,22 @@ void UFCHUDWidget::PaintAll(const FGeometry& G, FSlateWindowElementList& Out, in
 		{
 			const float A = 1.f - EaseIn((Age - 1.5f) / 0.5f);
 			P.Text(BannerText, Font(EFont::Title, 64, 2), FVector2f(Sz.X * 0.5f, 150.f), WithA(ColAccent, A), FVector2f(0.5f, 0.f), -3.f, Age < 0.1f ? FMath::Lerp(1.5f, 1.f, Age / 0.1f) : 1.f);
+		}
+	}
+
+	// ---- [StageShow] Boss title card: stamp scale-in 1.3 -> 1.0 with a slight rotation, hold, fade ----
+	{
+		const float Age = (float)(Now - TitleStart);
+		const float Total = TitleScaleIn + TitleHold + 0.4f;
+		if (Age >= 0.f && Age < Total && !TitleText.IsEmpty())
+		{
+			const float In = FMath::Clamp(Age / TitleScaleIn, 0.f, 1.f);
+			const float A = 1.f - EaseIn((Age - TitleScaleIn - TitleHold) / 0.4f);
+			const float Sc = FMath::Lerp(1.3f, 1.f, EaseOut(In));
+			const float Ang = FMath::Lerp(-7.f, -3.f, EaseOut(In));
+			P.Box(0, Sz.Y * 0.34f, Sz.X, Sz.Y * 0.24f, WithA(ColBg, 0.85f * A * FMath::Min(1.f, Age / 0.05f)));
+			P.Text(TitleText, Font(EFont::Title, 150, 3), FVector2f(Sz.X * 0.5f, Sz.Y * 0.43f), WithA(ColAccent, A), FVector2f(0.5f, 0.5f), Ang, Sc);
+			P.Text(TitleSub, Font(EFont::Body, 40, 2), FVector2f(Sz.X * 0.5f, Sz.Y * 0.43f + 105.f * Sc), WithA(ColLine, A), FVector2f(0.5f, 0.5f), Ang * 0.5f, Sc);
 		}
 	}
 

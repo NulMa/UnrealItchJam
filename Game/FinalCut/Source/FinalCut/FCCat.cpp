@@ -35,6 +35,7 @@ void AFCCat::BeginPlay()
 	TexA = LoadObject<UTexture2D>(nullptr, TEXT("/Game/AniDoodle/Sprites/Nekormancer_mariocatA.Nekormancer_mariocatA"));
 	TexB = LoadObject<UTexture2D>(nullptr, TEXT("/Game/AniDoodle/Sprites/Nekormancer_mariocatB.Nekormancer_mariocatB"));
 	if (TexA) { Sprite->SetSprite(TexA, 4, 0.f); Sprite->SetInkColor(UFCSpriteComponent::DepthInk(0.f)); Sprite->SetContentRect(27, 191, 110, 249); } else UE_LOG(LogTemp, Error, TEXT("FC: missing cat texture A"));
+	Sprite->EnableFill(FLinearColor(0.045f, 0.035f, 0.035f, 1.f));
 	FaceDir(Dir);
 }
 

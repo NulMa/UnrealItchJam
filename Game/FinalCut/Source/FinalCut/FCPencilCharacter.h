@@ -15,6 +15,10 @@ class UFCHUDWidget;
 class AFCNekormancerProp;
 class AFCParryDummy;
 class UFCProgressSave;
+class UFCMenuWidget;
+
+/** Title / pause menu state. */
+enum class EFCMenu : uint8 { None, Title, TitleControls, Pause, PauseControls };
 
 /** Take/scene flow state. */
 enum class EFCFlow : uint8 { Rehearsal, Scene1, Cut, Wrap, SceneSelect };
@@ -56,7 +60,22 @@ public:
 	bool IsCutChoiceReady() const { return bCutChoiceReady; }
 	int32 GetBestTake() const { return BestTake; }
 	bool IsRehearsalEverDone() const { return bRehearsalEverDone; }
-	bool IsInputBlocked() const { return Flow == EFCFlow::Cut || Flow == EFCFlow::SceneSelect; }
+	bool IsInputBlocked() const { return Flow == EFCFlow::Cut || Flow == EFCFlow::SceneSelect || bShowLock || Menu != EFCMenu::None; }
+
+	// ---------------- Title / pause (test hooks) ----------------
+	UFUNCTION(BlueprintCallable, Category = "Menu") bool IsOnTitle() const { return Menu == EFCMenu::Title || Menu == EFCMenu::TitleControls; }
+	UFUNCTION(BlueprintCallable, Category = "Menu") void PressStart();
+	UFUNCTION(BlueprintCallable, Category = "Menu") void TogglePause();
+	UFUNCTION(BlueprintCallable, Category = "Menu") bool IsPaused() const { return bMenuPaused; }
+	EFCMenu GetMenu() const { return Menu; }
+	int32 GetMenuSel() const { return MenuSel; }
+	void MenuHover(int32 I) { MenuSel = I; }
+	void MenuActivate(int32 Index);
+	void MenuBack();
+	/** [StageShow] input lock during the boss entrance. */
+	bool bShowLock = false;
+	/** [StageShow] "Idle" / "Entrance" / "Fight" / "Exit" (forwards to AFCStageShow). */
+	UFUNCTION(BlueprintCallable, Category = "Flow") FString GetShowState() const;
 	// Notifications from gameplay actors.
 	void OnTargetHit(AActor* Target, bool bSlam, float Dmg = 0.f, int32 Stage = 0);
 	void OnParrySuccess(AActor* Dummy);
@@ -178,7 +197,7 @@ private:
 	TWeakObjectPtr<class AFCNekormancerProp> Boss;
 	FTSTicker::FDelegateHandle CutHandle;
 	void StartCut();
-	void ToggleWeaponEditor() { if (bEditorOpen) CloseWeaponEditor(); else OpenWeaponEditor(); }
+	void ToggleWeaponEditor() { if (Menu != EFCMenu::None) return; if (bEditorOpen) CloseWeaponEditor(); else OpenWeaponEditor(); }
 	bool bEditorOpen = false;
 	UPROPERTY() TObjectPtr<UFCWeaponEditorWidget> EditorWidget;
 	void RestartTake();
@@ -211,6 +230,17 @@ private:
 	void KeyR() { if (Flow == EFCFlow::Cut) ChooseCut(0); }
 	void KeyE() { if (Flow == EFCFlow::Cut) ChooseCut(1); }
 	void Key0() { if (Flow == EFCFlow::SceneSelect) ChooseSceneSelect(0); }
-	void KeyEnter() { if (Flow == EFCFlow::Rehearsal && !bEditorOpen) CompleteStep(4); }
+	void KeyEnter() { if (Menu != EFCMenu::None) { MenuActivate(MenuSel); return; } if (Flow == EFCFlow::Rehearsal && !bEditorOpen) CompleteStep(4); }
+	void KeyEscape();
+	void KeyUp() { MenuMove(-1); }
+	void KeyDown() { MenuMove(1); }
+	void MenuMove(int32 D);
+	void SetMenu(EFCMenu M);
+	void EnsureMenu();
+	void SetRehearsalPropsActive(bool bOn);
+	EFCMenu Menu = EFCMenu::Title;
+	int32 MenuSel = 0;
+	bool bMenuPaused = false;
+	UPROPERTY() TObjectPtr<UFCMenuWidget> MenuW;
 	void KeyBackspace() { if (Flow == EFCFlow::Rehearsal) SkipRehearsal(); }
 };

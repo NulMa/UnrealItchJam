@@ -5,6 +5,9 @@
 #include "FCDotWeapon.h"
 #include "FCWeaponEditorWidget.h"
 #include "FCHUDWidget.h"
+#include "FCMenuWidget.h"
+#include "FCDummyTarget.h"
+#include "Kismet/KismetSystemLibrary.h"
 #include "FCUIStyle.h"
 #include "Blueprint/UserWidget.h"
 #include "FCNekormancerProp.h"
@@ -12,6 +15,7 @@
 #include "FCNekoCorePickup.h"
 #include "FCParryDummy.h"
 #include "FCProgressSave.h"
+#include "FCStageShow.h"
 #include "EngineUtils.h"
 #include "Materials/MaterialParameterCollection.h"
 #include "Materials/MaterialParameterCollectionInstance.h"
@@ -88,6 +92,7 @@ void AFCPencilCharacter::BeginPlay()
 	Swing->SetWeapon(Weapon);
 	SelectPreset(0);
 	LoadProgress();
+	Sprite->EnableRim(1.08f, FLinearColor(0.f, 0.f, 0.f, 1.f));
 }
 
 void AFCPencilCharacter::SelectPreset(int32 Index)
@@ -123,9 +128,15 @@ void AFCPencilCharacter::SetupPlayerInputComponent(UInputComponent* In)
 	In->BindKey(EKeys::R, IE_Pressed, this, &AFCPencilCharacter::KeyR);
 	In->BindKey(EKeys::E, IE_Pressed, this, &AFCPencilCharacter::KeyE);
 	In->BindKey(EKeys::Zero, IE_Pressed, this, &AFCPencilCharacter::Key0);
-	In->BindKey(EKeys::Enter, IE_Pressed, this, &AFCPencilCharacter::KeyEnter);
+	In->BindKey(EKeys::Enter, IE_Pressed, this, &AFCPencilCharacter::KeyEnter).bExecuteWhenPaused = true;
 	In->BindKey(EKeys::BackSpace, IE_Pressed, this, &AFCPencilCharacter::KeyBackspace);
 	In->BindKey(EKeys::Tab, IE_Pressed, this, &AFCPencilCharacter::ToggleWeaponEditor).bExecuteWhenPaused = true;
+	In->BindKey(EKeys::Escape, IE_Pressed, this, &AFCPencilCharacter::KeyEscape).bExecuteWhenPaused = true;
+	In->BindKey(EKeys::P, IE_Pressed, this, &AFCPencilCharacter::KeyEscape).bExecuteWhenPaused = true;
+	In->BindKey(EKeys::Up, IE_Pressed, this, &AFCPencilCharacter::KeyUp).bExecuteWhenPaused = true;
+	In->BindKey(EKeys::W, IE_Pressed, this, &AFCPencilCharacter::KeyUp).bExecuteWhenPaused = true;
+	In->BindKey(EKeys::Down, IE_Pressed, this, &AFCPencilCharacter::KeyDown).bExecuteWhenPaused = true;
+	In->BindKey(EKeys::S, IE_Pressed, this, &AFCPencilCharacter::KeyDown).bExecuteWhenPaused = true;
 }
 
 void AFCPencilCharacter::ToggleDebug() { GFCDebugHitboxes = !GFCDebugHitboxes; }
@@ -233,7 +244,8 @@ void AFCPencilCharacter::EnterScene1()
 	bCamInit = false;
 	for (TActorIterator<AFCCat> It(GetWorld()); It; ++It) It->Destroy();
 	FindBoss();
-	if (Boss.IsValid()) { Boss->ResetBoss(); Boss->SetDormant(false); }
+	SetRehearsalPropsActive(false);
+	if (Boss.IsValid()) { Boss->ResetBoss(); if (!AFCStageShow::TryBeginEntrance(GetWorld())) Boss->SetDormant(false); }  // [StageShow] entrance wakes the boss
 	UFCHUDWidget::NotifyTake(TakeNumber);
 	UE_LOG(LogTemp, Log, TEXT("FC: Scene 1 - Take %d"), TakeNumber);
 }
@@ -347,7 +359,8 @@ void AFCPencilCharacter::StartScene1()
 	SaveProgress();
 	Flow = EFCFlow::Scene1; bArenaLocked = true; WrapT = 0.f;
 	FindBoss();
-	if (Boss.IsValid()) { Boss->ResetBoss(); Boss->SetDormant(false); }
+	SetRehearsalPropsActive(false);
+	if (Boss.IsValid()) { Boss->ResetBoss(); if (!AFCStageShow::TryBeginEntrance(GetWorld())) Boss->SetDormant(false); }  // [StageShow] entrance wakes the boss
 	UFCHUDWidget::NotifyTake(TakeNumber);
 	UE_LOG(LogTemp, Log, TEXT("FC: Scene 1 - Take %d (arena locked)"), TakeNumber);
 }
@@ -370,6 +383,7 @@ void AFCPencilCharacter::ResetToRehearsal()
 	bCamInit = false;
 	for (TActorIterator<AFCCat> It(GetWorld()); It; ++It) It->Destroy();
 	FindBoss();
+	SetRehearsalPropsActive(true);
 	if (Boss.IsValid()) { Boss->ResetBoss(); Boss->SetDormant(true); }
 	UFCHUDWidget::NotifyClearOverlays();
 	UE_LOG(LogTemp, Log, TEXT("FC: back to rehearsal"));
@@ -405,6 +419,7 @@ void AFCPencilCharacter::ForceBossDefeat()
 void AFCPencilCharacter::OnBossDefeated()
 {
 	if (Flow != EFCFlow::Scene1) return;
+	AFCStageShow::TryBeginExit(GetWorld());  // [StageShow] bow / curtain / applause; holds WRAP -> SceneSelect (see TickFlow)
 	Flow = EFCFlow::Wrap; WrapT = 0.f;
 	if (BestTake <= 0 || TakeNumber < BestTake) BestTake = TakeNumber;
 	SaveProgress();
@@ -417,6 +432,8 @@ void AFCPencilCharacter::OnBossDefeated()
 	}
 	UE_LOG(LogTemp, Log, TEXT("FC: Scene 1 cleared on take %d (best %d)"), TakeNumber, BestTake);
 }
+
+FString AFCPencilCharacter::GetShowState() const { return AFCStageShow::StateName(); }  // [StageShow]
 
 void AFCPencilCharacter::LoadProgress()
 {
@@ -469,13 +486,14 @@ void AFCPencilCharacter::TickFlow(float RealDt)
 			M->Velocity.X = FMath::Max(M->Velocity.X, 0.f);
 		}
 	}
-	if (bWall)  // the invisible wall is drawn as a single ink line
+	if (bWall && Flow == EFCFlow::Rehearsal)  // the invisible wall (rehearsal gate only; the arena lock is not drawn) is drawn as a single ink line
 		DrawDebugLine(W, FVector(WallX, L.Y, StartLoc.Z - 45.f), FVector(WallX, L.Y, StartLoc.Z + 900.f), FCUI::ColLine.ToFColor(true), false, 0.f, SDPG_Foreground, 4.f);
 
 	if (Flow == EFCFlow::Wrap)
 	{
 		WrapT += RealDt;
-		if (WrapT >= 2.5f) { CollectNekoCorePickups(); Flow = EFCFlow::SceneSelect; UE_LOG(LogTemp, Log, TEXT("FC: scene select")); }
+		if (WrapT >= 2.5f && !AFCStageShow::IsExitBusy()) {  // [StageShow] wait for the exit show
+			CollectNekoCorePickups(); Flow = EFCFlow::SceneSelect; UE_LOG(LogTemp, Log, TEXT("FC: scene select")); }
 	}
 }
 
@@ -495,6 +513,7 @@ void AFCPencilCharacter::EnsureHUD()
 void AFCPencilCharacter::DrawHUD()
 {
 	EnsureHUD();
+	EnsureMenu();
 	if (!GEngine || !GFCDebugText) return;
 	FString Hearts;
 	for (int32 i = 0; i < MaxPlayerHP; ++i) Hearts += i < PlayerHP ? TEXT("#") : TEXT("-");
@@ -622,7 +641,7 @@ void AFCPencilCharacter::Tick(float DeltaTime)
 	SquashX = FMath::Lerp(SquashX, 1.f, K); SquashY = FMath::Lerp(SquashY, 1.f, K);
 	if (!FMath::IsFinite(SquashX) || !FMath::IsFinite(SquashY)) { SquashX = SquashY = 1.f; }
 	SquashX = FMath::Clamp(SquashX, 0.3f, 2.f); SquashY = FMath::Clamp(SquashY, 0.3f, 2.f);
-	Sprite->SetScaleMul(FVector2D(SquashX, SquashY));
+	Sprite->SetScaleMul(FVector2D(SquashX, SquashY) * 1.4);  // pencil drawn 1.4x for readability (capsule unchanged)
 
 	if (Weapon && GEngine && GFCDebugText)
 	{
@@ -796,4 +815,113 @@ void AFCPencilCharacter::TriggerImpactFrame(const FVector& WorldPos)
 	if (Now - LastImpactFrameTime < 0.25) return;
 	LastImpactFrameTime = Now;
 	UFCHUDWidget::NotifyImpactFrame(WorldPos);
+}
+
+// ------------------------------------------------------------------ title / pause / controls
+void AFCPencilCharacter::SetRehearsalPropsActive(bool bOn)
+{
+	UWorld* W = GetWorld();
+	if (!W) return;
+	TArray<AActor*> Props;
+	for (TActorIterator<AFCDummyTarget> It(W); It; ++It) Props.Add(*It);  // includes the parry dummy (subclass)
+	for (AActor* A : Props)
+	{
+		A->SetActorHiddenInGame(!bOn);
+		A->SetActorEnableCollision(bOn);
+		A->SetActorTickEnabled(bOn);
+	}
+}
+
+void AFCPencilCharacter::EnsureMenu()
+{
+	if (MenuW) return;
+	APlayerController* PC = Cast<APlayerController>(GetController());
+	if (!PC) return;
+	MenuW = CreateWidget<UFCMenuWidget>(PC, UFCMenuWidget::StaticClass());
+	if (!MenuW) return;
+	MenuW->SetPawn(this);
+	MenuW->AddToViewport(60);
+	MenuW->TakeWidget()->ForceVolatile(true);
+	SetMenu(Menu);
+}
+
+void AFCPencilCharacter::SetMenu(EFCMenu M)
+{
+	Menu = M; MenuSel = 0;
+	if (MenuW) MenuW->SetVisibility(M == EFCMenu::None ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Visible);
+}
+
+void AFCPencilCharacter::PressStart()
+{
+	if (!IsOnTitle()) return;
+	SetMenu(EFCMenu::None);
+	if (MenuW) MenuW->ShowCornerControls(6.f);
+	UE_LOG(LogTemp, Log, TEXT("FC: title -> Start"));
+}
+
+void AFCPencilCharacter::TogglePause()
+{
+	if (IsOnTitle() || bEditorOpen) return;
+	if (Menu == EFCMenu::None)
+	{
+		bLeftHeld = bRightHeld = bJumpHeld = false;
+		Swing->LeftReleased();
+		SetMenu(EFCMenu::Pause);
+		bMenuPaused = true;
+		UGameplayStatics::SetGamePaused(this, true);
+	}
+	else
+	{
+		SetMenu(EFCMenu::None);
+		bMenuPaused = false;
+		UGameplayStatics::SetGamePaused(this, false);
+	}
+}
+
+void AFCPencilCharacter::KeyEscape()
+{
+	if (bEditorOpen) return;
+	if (Menu == EFCMenu::None || Menu == EFCMenu::Pause) TogglePause();
+	else MenuBack();
+}
+
+void AFCPencilCharacter::MenuBack()
+{
+	if (Menu == EFCMenu::TitleControls) SetMenu(EFCMenu::Title);
+	else if (Menu == EFCMenu::PauseControls) SetMenu(EFCMenu::Pause);
+}
+
+void AFCPencilCharacter::MenuMove(int32 D)
+{
+	if (Menu != EFCMenu::Title && Menu != EFCMenu::Pause) return;
+	const int32 N = UFCMenuWidget::ItemsFor(Menu == EFCMenu::Title).Num();
+	MenuSel = (MenuSel + D + N) % N;
+}
+
+void AFCPencilCharacter::MenuActivate(int32 I)
+{
+	if (Menu == EFCMenu::TitleControls || Menu == EFCMenu::PauseControls) { MenuBack(); return; }
+	if (Menu == EFCMenu::Title)
+	{
+		if (I == 0) PressStart();
+		else if (I == 1) SetMenu(EFCMenu::TitleControls);
+		else if (I == 2) UKismetSystemLibrary::QuitGame(this, Cast<APlayerController>(GetController()), EQuitPreference::Quit, false);
+	}
+	else if (Menu == EFCMenu::Pause)
+	{
+		if (I == 0) TogglePause();
+		else if (I == 1) SetMenu(EFCMenu::PauseControls);
+		else if (I == 2)
+		{
+			TogglePause();
+			if (Flow == EFCFlow::Rehearsal) ResetToRehearsal(); else EnterScene1();
+		}
+		else if (I == 3)
+		{
+			bMenuPaused = false;
+			UGameplayStatics::SetGamePaused(this, false);
+			ResetToRehearsal();
+			SetMenu(EFCMenu::Title);
+		}
+	}
 }

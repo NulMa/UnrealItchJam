@@ -22,3 +22,21 @@
 ## 잼 전 제작물 신고
 - 게임 설계: NulMa/AniDoodle(2026-01, Unity 프로토)의 도트 무기·보스(Nekormancer) 아이디어. 코드는 잼 기간에 새로 작성.
 - 스프라이트: AniDoodle의 Pencilius(연필) 32×32 시트, Nekormancer 파츠(몸체·손·미끼·고양이, 4프레임 보일링 시트) — 잼 전 제작물로 신고. 최종 제출본에서 계속 쓸지, 새로 그린 것으로 바꿀지 미정.
+
+## Audio2 (RawAssets/Audio2, 라이선스 페이지 확인함)
+| file | title | author | source URL | license / 표기 |
+|---|---|---|---|---|
+| bgm_fight.wav | Mischief Maker | Kevin MacLeod | https://incompetech.com/music/royalty-free/index.html?keywords=Mischief%20Maker | CC BY 4.0. "Mischief Maker by Kevin MacLeod (incompetech.com), licensed under CC BY 4.0" |
+| bgm_backstage.wav | Olde Timey (앞 2:30) | Kevin MacLeod | https://incompetech.com/music/royalty-free/index.html?keywords=Olde%20Timey | CC BY 4.0. "Olde Timey by Kevin MacLeod (incompetech.com), licensed under CC BY 4.0" |
+| sfx_drumroll.wav | Kevin MacLeod assorted rimshots - 7-second roll (3.2s 트림) | Kevin MacLeod | https://commons.wikimedia.org/wiki/File:Kevin_MacLeod_assorted_rimshots_-_7-second_roll.wav | CC BY 3.0. "Drum roll by Kevin MacLeod (incompetech.com), CC BY 3.0" |
+| sfx_drumroll_cymbal.wav | Long Drum Roll with Cymbal Crash at End | Wikimedia Commons uploader | https://commons.wikimedia.org/wiki/File:Long_Drum_Roll_with_Cymbal_Crash_at_End.wav | CC0 |
+| sfx_cymbal.wav | CrashCymbalSample | Wikimedia Commons (public domain) | https://commons.wikimedia.org/wiki/File:CrashCymbalSample.ogg | Public domain |
+| sfx_punch_cartoon.wav | Cartoon Punch Slowed | unknown | https://commons.wikimedia.org/wiki/File:Cartoon_Punch_Slowed.ogg | CC0 |
+| sfx_applause.wav | Applause (Yo Frankie!) | Blender Foundation (submitted by LeeZH) | https://opengameart.org/content/applause | CC-BY 3.0. "Applause: Blender Foundation (Yo Frankie!), CC-BY 3.0" |
+| sfx_slidewhistle.wav | Slide whistle down | Joe DeShon | https://opengameart.org/content/slide-whistle-down | CC-BY 3.0. "Slide whistle by Joe DeShon, CC-BY 3.0" |
+| sfx_sparkle.wav | Shimmer glitter magic | The Berklee College of Music | https://opengameart.org/content/shimmer-glitter-magic | CC-BY 3.0. "Shimmer by Berklee College of Music, CC-BY 3.0" |
+| sfx_cards.wav | Playing Card Sounds (shuffle) | OpenGameArt contributor | https://opengameart.org/content/playing-card-sounds | CC0 |
+| sfx_bell.wav | Bell dings/chimes (ding1) | OpenGameArt contributor | https://opengameart.org/content/bell-dingschimes | CC0 |
+| sfx_boing.wav | BOING! | OpenGameArt contributor | https://opengameart.org/content/boing | CC0 |
+| sfx_curtain.wav | Swishes Sound Pack (swish-9, 0.5x + lowpass) | qubodup | https://opengameart.org/content/swishes-sound-pack | CC0 |
+| sfx_impact_heavy.wav | Muffled Distant Explosion | Nenad Simic (submitted by Cokabear) | https://opengameart.org/content/muffled-distant-explosion | CC0 |
