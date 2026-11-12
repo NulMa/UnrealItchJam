@@ -5,6 +5,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "DrawDebugHelpers.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "Components/CapsuleComponent.h"
 
 bool GFCDebugHitboxes = false;
 
@@ -20,12 +21,37 @@ void UFCSwingComponent::SetWeapon(AFCDotWeapon* InWeapon)
 	ResetToRest();
 }
 
+float UFCSwingComponent::ThetaMin() const
+{
+	const AFCPencilCharacter* C = Cast<AFCPencilCharacter>(GetOwner());
+	const float R = Weapon ? Weapon->Reach * 100.f : 0.f;
+	if (R < 1.f) return LowEndMinDeg;
+	const float H = HandleOffset.Z + (C ? C->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() : 45.f);  // handle above capsule bottom
+	return -FMath::RadiansToDegrees(FMath::Asin(FMath::Min(1.f, H / R)));
+}
+
+float UFCSwingComponent::LowEnd() const { return FMath::Max(ThetaMin(), LowEndMinDeg); }
+
+float UFCSwingComponent::ParryT() const
+{
+	return Weapon ? FMath::Clamp((Weapon->Inertia - IDagger) / (IHammer - IDagger), 0.f, 1.f) : 0.f;
+}
+
 void UFCSwingComponent::ResetToRest()
 {
-	State = EFCSwingState::Rest; RestSign = PendingRestSign = -1;
-	RestUnwrapped = Theta = SwingTarget = -RestAngleDeg;
-	Omega = 0.f; Buffered = 0; HitActors.Reset();
-	PlaceWeapon(Theta);
+	State = EFCSwingState::Rest;
+	Theta = SwingTarget = LowEnd();
+	Omega = 0.f; Buffered = 0; HitActors.Reset(); bDownNext = true; Charge = 0.f; bChargeBegun = false; StageBonus = 0;
+	if (Weapon) PlaceWeapon(Theta);
+}
+
+FString UFCSwingComponent::GetStateText() const
+{
+	static const TCHAR* N[] = { TEXT("Rest"), TEXT("Windup"), TEXT("Swing"), TEXT("Brake"), TEXT("Recover"), TEXT("Charge"), TEXT("Guard") };
+	FString Out = N[(int32)State];
+	if (State == EFCSwingState::Charge) Out += FString::Printf(TEXT(" %.0f%%"), Charge * 100.f);
+	if (State == EFCSwingState::Guard) Out += GuardPhase == 0 ? TEXT(" (raising)") : GuardPhase == 1 ? TEXT(" PARRY WINDOW") : TEXT(" (recovery)");
+	return Out;
 }
 
 float UFCSwingComponent::GetTipSpeed() const { return Weapon ? FMath::Abs(Omega) * Weapon->Reach : 0.f; }
@@ -38,46 +64,120 @@ void UFCSwingComponent::PlaceWeapon(float ThetaDeg) const
 	Weapon->SetPose(GetOwner()->GetActorLocation() + Off, ThetaDeg, bR);
 }
 
-void UFCSwingComponent::RequestSwing(bool bRightClick)
+void UFCSwingComponent::LeftPressed()
 {
 	if (!Weapon) return;
-	Buffered = bRightClick ? 2 : 1; BufferAge = 0.f;  // single-slot input buffer (InputBuffer s)
-	if (State == EFCSwingState::Rest) StartSwing(bRightClick);
+	bLeftDown = true; bChargeBegun = false; LeftPressT = GetWorld()->GetRealTimeSeconds();
+	RequestSwing();  // swing on press (no tap latency); holding past HoldTime then rolls into a charge
+}
+
+void UFCSwingComponent::LeftReleased()
+{
+	if (!Weapon || !bLeftDown) return;
+	bLeftDown = false;
+	if (bChargeBegun && State == EFCSwingState::Charge) { StartSwing(true); return; }
+	bChargeBegun = false;
+}
+
+void UFCSwingComponent::RightPressed()
+{
+	if (!Weapon) return;
+	if (State == EFCSwingState::Guard) return;  // raising / window / recovery: no re-parry
+	if (State == EFCSwingState::Swing || State == EFCSwingState::Windup) { Buffered = 2; BufferAge = 0.f; return; }
+	StartParry();
+}
+
+void UFCSwingComponent::RequestSwing()
+{
+	Buffered = 1; BufferAge = 0.f;  // single-slot input buffer (InputBuffer s)
+	if (State == EFCSwingState::Rest) StartBuffered();
 	else if (State == EFCSwingState::Recover) EnterRest();  // recovery/overshoot is cancelable
 }
 
-void UFCSwingComponent::StartSwing(bool bRightClick)
+void UFCSwingComponent::StartBuffered()
 {
-	// A(-55) -> B(+55): left click goes the short way (+110), right click the long way back (-250); mirrored from B.
-	Dir = bRightClick ? (float)RestSign : -(float)RestSign;
-	SwingTarget = RestUnwrapped + Dir * (bRightClick ? BackArcDeg : FrontArcDeg);
-	PendingRestSign = -RestSign;
-	const float Heavy = FMath::Clamp(Weapon->Mass / 20.f, 0.f, 1.f);  // heavier -> longer wind-up
-	WindTarget = Theta - Dir * FMath::Lerp(4.f, 8.f, Heavy);
-	WindTime = FMath::Lerp(0.04f, 0.08f, Heavy);
-	State = EFCSwingState::Windup; StateTime = 0.f; Buffered = 0; HitActors.Reset(); SwingClock = 0.f;
+	const int32 B = Buffered; Buffered = 0;
+	if (B == 1) StartSwing(false);
+	else if (B == 2) StartParry();
+}
+
+void UFCSwingComponent::BeginCharge()
+{
+	State = EFCSwingState::Charge; StateTime = 0.f; Charge = 0.f; ChargePhase = 0.f; bChargeBegun = true; Buffered = 0; StageBonus = 0;
+}
+
+void UFCSwingComponent::StartParry()
+{
+	State = EFCSwingState::Guard; GuardPhase = 0; StateTime = 0.f; Buffered = 0; Charge = 0.f;
+}
+
+bool UFCSwingComponent::TryParry(AActor* Attacker, float& OutStagger)
+{
+	if (!IsParryWindowActive()) return false;
+	const float T = ParryT();
+	OutStagger = FMath::Lerp(0.4f, 1.2f, T);
+	LastHitText = TEXT("PARRY");
+	StartTimeFx(HitStopMedium, false);
+	FlashV = 1.f;
+	if (AFCPencilCharacter* C = Cast<AFCPencilCharacter>(GetOwner())) C->AddCameraShake(ShakeMedium, 0.3f);
+	if (Attacker) DrawDebugString(GetWorld(), Attacker->GetActorLocation() + FVector(0, 0, 150.f), TEXT("PARRY"), nullptr, FColor::White, 1.f, true, 1.5f);
+	GuardPhase = 2; StateTime = ParryRecovery;  // success: no lockout
+	return true;
+}
+
+void UFCSwingComponent::StartSwing(bool bFromCharge)
+{
+	const float Heavy = FMath::Clamp(Weapon->Mass / 20.f, 0.f, 1.f);
+	StageBonus = 0; TorqueMul = 1.f;
+	if (bFromCharge)
+	{
+		Dir = -1.f; SwingTarget = LowEnd();
+		TorqueMul = 1.f + ChargeTorqueBonus * Charge;
+		StageBonus = Charge >= 0.9f ? 1 : 0;
+		State = EFCSwingState::Swing; bDownNext = false;
+	}
+	else if (bDownNext)
+	{
+		Dir = -1.f; SwingTarget = LowEnd();
+		WindTarget = HighAngleDeg; WindTime = 0.6f;  // raise to +80 first when starting from the low end
+		State = EFCSwingState::Windup; bDownNext = false;
+	}
+	else
+	{
+		Dir = 1.f; SwingTarget = HighAngleDeg;
+		WindTarget = Theta - FMath::Lerp(4.f, 8.f, Heavy); WindTime = FMath::Lerp(0.04f, 0.08f, Heavy);
+		State = EFCSwingState::Windup; bDownNext = true;
+	}
+	StateTime = 0.f; Buffered = 0; HitActors.Reset(); SwingClock = 0.f; Charge = 0.f;
 	if (AFCPencilCharacter* C = Cast<AFCPencilCharacter>(GetOwner()))
 		C->LaunchCharacter(FVector((C->bFacingRight ? 1.f : -1.f) * FMath::Lerp(LungeLight, LungeHeavy, Heavy), 0.f, 0.f), false, false);
 }
 
 void UFCSwingComponent::EnterRest()
 {
-	const float NewRest = PendingRestSign * RestAngleDeg;
-	Theta -= SwingTarget - NewRest;  // un-wrap multiples of 360
-	RestUnwrapped = NewRest; RestSign = PendingRestSign;
-	State = EFCSwingState::Rest;
-	if (Buffered) StartSwing(Buffered == 2);
+	State = EFCSwingState::Rest; StateTime = 0.f; RestIdle = 0.f;
+	if (Buffered) StartBuffered();
 }
 
 void UFCSwingComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
 	if (!Weapon || DeltaTime <= 0.f) return;
+	// Hold detection: tap < HoldTime, otherwise start charging as soon as the weapon is free.
+	if (bLeftDown && !bChargeBegun && GetWorld()->GetRealTimeSeconds() - LeftPressT >= HoldTime
+		&& (State == EFCSwingState::Rest || State == EFCSwingState::Recover))
+		BeginCharge();
 	const int32 N = FMath::Clamp(FMath::CeilToInt(DeltaTime * 240.f), 1, 4);
 	for (int32 i = 0; i < N; ++i) Step(DeltaTime / N);
 	if (Buffered && (BufferAge += DeltaTime) > InputBuffer) Buffered = 0;
 	FlashV = FMath::Max(0.f, FlashV - DeltaTime * 6.f);
-	Weapon->SetFlash(FlashV);
+	float Pulse = 0.f;
+	if (State == EFCSwingState::Charge)
+	{
+		ChargePhase += DeltaTime * (6.f + 40.f * Charge);  // pulse speeds up as the charge fills
+		Pulse = (0.5f + 0.5f * FMath::Sin(ChargePhase)) * (0.2f + 0.5f * Charge);
+	}
+	Weapon->SetFlash(FMath::Max(FlashV, Pulse));
 	RecordTrail(DeltaTime);
 }
 
@@ -103,6 +203,8 @@ void UFCSwingComponent::Step(float h)
 	const float TauG = -Weapon->Mass * 9.8f * Cm * FMath::Cos(FMath::DegreesToRadians(Theta) + Psi) * GravityScale;
 	const float Drag = -DampingCoef * Omega * FMath::Abs(Omega);
 	auto PD = [&](float Target, float K) { return K * FMath::DegreesToRadians(Target - Theta) - 2.f * FMath::Sqrt(K) * Omega; };
+	// Torque-limited drive (heavier = slower), gravity cancelled so it can hold the pose.
+	auto Drive = [&](float Target, float K, float MaxTau) { return FMath::Clamp(PD(Target, K), -MaxTau / I, MaxTau / I); };
 
 	PlaceWeapon(Theta);
 	const float PlaneY = GetOwner()->GetActorLocation().Y;  // sweeps run in the gameplay plane, weapon is drawn at +Y
@@ -112,14 +214,22 @@ void UFCSwingComponent::Step(float h)
 	float Alpha = 0.f;
 	switch (State)
 	{
-	case EFCSwingState::Rest:    Alpha = PD(RestUnwrapped, PDStiffness) + TauG / I; break;
+	case EFCSwingState::Rest:    Alpha = PD(LowEnd(), PDStiffness) + TauG / I; break;
 	case EFCSwingState::Recover: Alpha = PD(SwingTarget, PDStiffness) + TauG / I; break;
-	case EFCSwingState::Windup:  Alpha = PD(WindTarget, PDStiffness * 4.f) + TauG / I; break;
-	case EFCSwingState::Swing:   Alpha = (Dir * PlayerTorque + TauG + Drag) / I; break;
+	case EFCSwingState::Windup:  Alpha = Drive(WindTarget, PDStiffness * 4.f, PlayerTorque * 1.2f); break;
+	case EFCSwingState::Charge:  Alpha = Drive(ChargeAngleDeg, PDStiffness, PlayerTorque * DriveTorqueMul); break;
+	case EFCSwingState::Guard:   Alpha = Drive(GuardAngleDeg, PDStiffness, PlayerTorque * GuardTorqueMul); break;
+	case EFCSwingState::Swing:   Alpha = (Dir * PlayerTorque * TorqueMul + TauG + Drag) / I; break;
 	case EFCSwingState::Brake:   Alpha = (-Dir * PlayerTorque * BrakeMul + TauG + Drag) / I; break;
 	}
 	Omega = FMath::Clamp(Omega + Alpha * h, -MaxOmega, MaxOmega);
 	Theta += FMath::RadiansToDegrees(Omega) * h;
+	{
+		// Tip clamp: the tip never goes below the feet (front side theta >= min; back side mirrored).
+		const float Mn = ThetaMin(), Mx = 180.f - Mn;
+		if (Theta <= 90.f && Theta < Mn) { Theta = Mn; Omega = FMath::Max(0.f, -Omega * 0.1f); }
+		else if (Theta > 90.f && Theta > Mx) { Theta = Mx; Omega = FMath::Min(0.f, -Omega * 0.1f); }
+	}
 	StateTime += h; SwingClock += h;
 
 	switch (State)
@@ -135,6 +245,18 @@ void UFCSwingComponent::Step(float h)
 		break;
 	case EFCSwingState::Recover:
 		if (FMath::Abs(Theta - SwingTarget) < 3.f || (StateTime > 0.08f && FMath::Abs(Omega) < 1.5f)) EnterRest();
+		break;
+	case EFCSwingState::Rest:
+		RestIdle += h;
+		if (RestIdle > 0.6f) bDownNext = true;  // combo resets after a pause
+		break;
+	case EFCSwingState::Charge:
+		Charge = FMath::Min(1.f, Charge + h / (ChargeTimeRef * FMath::Sqrt(I / ISword)));
+		break;
+	case EFCSwingState::Guard:
+		if (GuardPhase == 0) { if (FMath::Abs(Theta - GuardAngleDeg) < GuardTolDeg) { GuardPhase = 1; StateTime = 0.f; } else if (StateTime > 0.8f) { GuardPhase = 2; StateTime = 0.f; } }
+		else if (GuardPhase == 1) { if (StateTime >= FMath::Lerp(0.10f, 0.22f, ParryT())) { GuardPhase = 2; StateTime = 0.f; } }
+		else if (StateTime >= ParryRecovery) EnterRest();
 		break;
 	default: break;
 	}
@@ -182,7 +304,7 @@ void UFCSwingComponent::Sweep(const TArray<FVector>& Prev, const TArray<FVector>
 
 void UFCSwingComponent::ApplyHit(AActor* T, float Dmg, float Impact, const FVector& Dir3)
 {
-	const int32 Stage = Impact >= LargeImpact ? 2 : Impact >= MediumImpact ? 1 : 0;
+	const int32 Stage = FMath::Min(2, (Impact >= LargeImpact ? 2 : Impact >= MediumImpact ? 1 : 0) + StageBonus);
 	static const TCHAR* StageName[] = { TEXT("small"), TEXT("medium"), TEXT("LARGE") };
 	LastHitText = FString::Printf(TEXT("dmg %.1f  impact %.1f  (%s)"), Dmg, Impact, StageName[Stage]);
 

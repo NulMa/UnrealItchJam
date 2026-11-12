@@ -23,6 +23,8 @@ public:
 
 	void AddCameraShake(float AmpCm, float Duration);
 	void SelectPreset(int32 Index);
+	/** Training-dummy strike landed on the player (no damage): HIT text, red flash, small knockback. */
+	void OnStruck(const FVector& KnockDir);
 
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UCameraComponent> Camera;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UFCSpriteComponent> Sprite;
@@ -35,6 +37,7 @@ public:
 
 	UPROPERTY(EditAnywhere, Category = "Move") float DashSpeed = 2000.f;
 	UPROPERTY(EditAnywhere, Category = "Move") float DashTime = 0.16f;
+	UPROPERTY(EditAnywhere, Category = "Move") float IFrameTime = 0.08f;
 	UPROPERTY(EditAnywhere, Category = "Move") float DashCooldown = 0.5f;
 	UPROPERTY(EditAnywhere, Category = "Move") float WalkSpeed = 800.f;
 	UPROPERTY(EditAnywhere, Category = "Move") float BaseGravityScale = 2.6f;
@@ -58,7 +61,9 @@ private:
 	void Squash(float X, float Y) { SquashX = X; SquashY = Y; }
 	void Dash();
 	void SwingL();
+	void SwingLUp();
 	void SwingR();
+	void SwingRUp();
 	void ZoomIn() { CamDistTarget = FMath::Clamp(CamDistTarget * 0.9f, CamDistMin, CamDistMax); }
 	void ZoomOut() { CamDistTarget = FMath::Clamp(CamDistTarget / 0.9f, CamDistMin, CamDistMax); }
 	void UpdateSprite();
@@ -78,5 +83,6 @@ private:
 	UPROPERTY() TObjectPtr<UTexture2D> TexIdle;
 	UPROPERTY() TObjectPtr<UTexture2D> TexRun;
 	UPROPERTY() TObjectPtr<UTexture2D> TexJump;
+	float HurtLeft = 0.f;
 	float ShakeAmp = 0.f, ShakeDur = 0.1f, ShakeLeft = 0.f;
 };

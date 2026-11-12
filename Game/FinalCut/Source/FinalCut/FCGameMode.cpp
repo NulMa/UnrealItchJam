@@ -2,6 +2,7 @@
 #include "FCPencilCharacter.h"
 #include "FCPlayerController.h"
 #include "FCDummyTarget.h"
+#include "FCParryDummy.h"
 #include "FCNekormancerProp.h"
 #include "Engine/StaticMeshActor.h"
 #include "Engine/StaticMesh.h"
@@ -29,6 +30,16 @@ void AFCGameMode::BeginPlay()
 		const float FloorZ = GetWorld()->LineTraceSingleByChannel(Hit, Start, Start - FVector(0, 0, 3000.f), ECC_Visibility, Q) ? Hit.ImpactPoint.Z : Base.Z - 45.f;
 		FActorSpawnParameters SP; SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 		GetWorld()->SpawnActor<AFCDummyTarget>(FVector(Start.X, Start.Y, FloorZ + 90.f), FRotator::ZeroRotator, SP);  // cylinder is 180 cm tall
+	}
+
+	// Training dummy B (parry practice): player X - 350.
+	{
+		const FVector Start(Base.X - 350.f, Base.Y, Base.Z + 300.f);
+		FCollisionQueryParams Q; if (P) Q.AddIgnoredActor(P);
+		FHitResult Hit;
+		const float FloorZ = GetWorld()->LineTraceSingleByChannel(Hit, Start, Start - FVector(0, 0, 3000.f), ECC_Visibility, Q) ? Hit.ImpactPoint.Z : Base.Z - 45.f;
+		FActorSpawnParameters SP; SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		GetWorld()->SpawnActor<AFCParryDummy>(FVector(Start.X, Start.Y, FloorZ + 90.f), FRotator::ZeroRotator, SP);
 	}
 
 	// Boss prop: player X + 1800, standing on the ground.

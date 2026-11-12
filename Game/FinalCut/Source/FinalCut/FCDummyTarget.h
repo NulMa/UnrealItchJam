@@ -26,7 +26,7 @@ public:
 
 	float TotalDamage = 0.f;
 
-private:
+protected:
 	float Punch = 0.f, PunchVel = 0.f;
 	FVector Off = FVector::ZeroVector, OffVel = FVector::ZeroVector;
 	FVector BaseScale = FVector(0.6f, 0.6f, 1.8f);

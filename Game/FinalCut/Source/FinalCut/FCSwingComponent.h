@@ -8,7 +8,7 @@ class AFCDotWeapon;
 class AActor;
 
 UENUM()
-enum class EFCSwingState : uint8 { Rest, Windup, Swing, Brake, Recover };
+enum class EFCSwingState : uint8 { Rest, Windup, Swing, Brake, Recover, Charge, Guard };
 
 /**
  * Rigid-body pendulum swing about the handle (angle theta in the XZ plane).
@@ -25,8 +25,16 @@ public:
 
 	void SetWeapon(AFCDotWeapon* InWeapon);
 	void ResetToRest();
-	/** bRight: right click (long reverse swing); else left click (short forward swing). */
-	void RequestSwing(bool bRightClick);
+	/** Left button: tap (<HoldTime) = front swing, hold = charge (behind head) and release = overhead slam. */
+	void LeftPressed();
+	void LeftReleased();
+	/** Right button: parry (raise weapon to guard angle). */
+	void RightPressed();
+	/** Called by an attacker during its strike. Returns true (and the stagger time) if the parry window is open. */
+	bool TryParry(AActor* Attacker, float& OutStagger);
+	bool IsParryWindowActive() const { return State == EFCSwingState::Guard && GuardPhase == 1; }
+	FString GetStateText() const;
+	float GetCharge() const { return Charge; }
 
 	// --- Tuning ---
 	UPROPERTY(EditAnywhere, Category = "Swing") float PlayerTorque = 6000.f;   // N*m
@@ -34,9 +42,20 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Swing") float DampingCoef = 0.05f;   // quadratic air drag (N*m per (rad/s)^2)
 	UPROPERTY(EditAnywhere, Category = "Swing") float GravityScale = 1.f;
 	UPROPERTY(EditAnywhere, Category = "Swing") float PDStiffness = 200.f;   // 1/s^2, critically damped
-	UPROPERTY(EditAnywhere, Category = "Swing") float RestAngleDeg = 55.f;
-	UPROPERTY(EditAnywhere, Category = "Swing") float FrontArcDeg = 110.f;
-	UPROPERTY(EditAnywhere, Category = "Swing") float BackArcDeg = 250.f;
+	UPROPERTY(EditAnywhere, Category = "Swing") float HoldTime = 0.18f;       // tap/hold threshold
+	UPROPERTY(EditAnywhere, Category = "Swing") float HighAngleDeg = 80.f;    // combo top
+	UPROPERTY(EditAnywhere, Category = "Swing") float ChargeAngleDeg = 160.f; // behind the head
+	UPROPERTY(EditAnywhere, Category = "Swing") float ChargeTimeRef = 0.5f;   // s for the reference sword (scaled by sqrt(I/ISword))
+	UPROPERTY(EditAnywhere, Category = "Swing") float ChargeTorqueBonus = 0.8f;
+	UPROPERTY(EditAnywhere, Category = "Swing") float LowEndMinDeg = -30.f;
+	UPROPERTY(EditAnywhere, Category = "Swing") float DriveTorqueMul = 0.5f;  // charge raise torque (x PlayerTorque)
+	UPROPERTY(EditAnywhere, Category = "Parry") float GuardAngleDeg = 60.f;
+	UPROPERTY(EditAnywhere, Category = "Parry") float GuardTolDeg = 15.f;
+	UPROPERTY(EditAnywhere, Category = "Parry") float GuardTorqueMul = 0.8f;
+	UPROPERTY(EditAnywhere, Category = "Parry") float ParryRecovery = 0.25f;
+	UPROPERTY(EditAnywhere, Category = "Parry") float IDagger = 3.9f;
+	UPROPERTY(EditAnywhere, Category = "Parry") float ISword = 41.f;
+	UPROPERTY(EditAnywhere, Category = "Parry") float IHammer = 173.f;
 	UPROPERTY(EditAnywhere, Category = "Swing") float MaxOmega = 30.f;       // rad/s cap
 	UPROPERTY(EditAnywhere, Category = "Swing") FVector HandleOffset = FVector(25.f, 120.f, 10.f);  // Y +120: always in front of gameplay objects
 	UPROPERTY(EditAnywhere, Category = "Swing") float InputBuffer = 0.2f;
@@ -72,8 +91,15 @@ public:
 
 private:
 	void Step(float h);
-	void StartSwing(bool bRightClick);
+	void StartSwing(bool bFromCharge);
+	void StartParry();
+	void StartBuffered();
+	void BeginCharge();
 	void EnterRest();
+	void RequestSwing();
+	float ThetaMin() const;
+	float LowEnd() const;
+	float ParryT() const;
 	void Sweep(const TArray<FVector>& Prev, const TArray<FVector>& Cur);
 	void ApplyHit(AActor* T, float Dmg, float Impact, const FVector& Dir);
 	void StartTimeFx(float StopTime, bool bSlowMo);
@@ -82,11 +108,13 @@ private:
 	void RecordTrail(float Dt);
 
 	EFCSwingState State = EFCSwingState::Rest;
-	float Theta = -55.f, Omega = 0.f, StateTime = 0.f;
-	float RestUnwrapped = -55.f, SwingTarget = -55.f, WindTarget = 0.f, WindTime = 0.1f;
-	int32 RestSign = -1, PendingRestSign = -1;
-	float Dir = 1.f;
-	int32 Buffered = 0;  // 0 none, 1 left, 2 right
+	float Theta = -30.f, Omega = 0.f, StateTime = 0.f;
+	float SwingTarget = -30.f, WindTarget = 0.f, WindTime = 0.1f;
+	float Dir = 1.f, TorqueMul = 1.f, Charge = 0.f, ChargePhase = 0.f, RestIdle = 0.f;
+	int32 StageBonus = 0, GuardPhase = 0;
+	bool bDownNext = true, bLeftDown = false, bChargeBegun = false;
+	double LeftPressT = 0.0;
+	int32 Buffered = 0;  // 0 none, 1 left tap, 2 parry
 	float BufferAge = 0.f, SwingClock = 0.f, LastSwingDur = 0.f, FlashV = 0.f;
 	TArray<FVector> TrailInner, TrailTip;
 	TArray<float> TrailAge;

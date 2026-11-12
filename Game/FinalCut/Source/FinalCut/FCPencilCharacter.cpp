@@ -9,6 +9,7 @@
 #include "Engine/Texture2D.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/Engine.h"
+#include "DrawDebugHelpers.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "InputCoreTypes.h"
@@ -86,6 +87,8 @@ void AFCPencilCharacter::SetupPlayerInputComponent(UInputComponent* In)
 	In->BindKey(EKeys::SpaceBar, IE_Released, this, &AFCPencilCharacter::JumpReleased);
 	In->BindKey(EKeys::LeftShift, IE_Pressed, this, &AFCPencilCharacter::Dash);
 	In->BindKey(EKeys::LeftMouseButton, IE_Pressed, this, &AFCPencilCharacter::SwingL);
+	In->BindKey(EKeys::LeftMouseButton, IE_Released, this, &AFCPencilCharacter::SwingLUp);
+	In->BindKey(EKeys::RightMouseButton, IE_Released, this, &AFCPencilCharacter::SwingRUp);
 	In->BindKey(EKeys::RightMouseButton, IE_Pressed, this, &AFCPencilCharacter::SwingR);
 	In->BindKey(EKeys::MouseScrollUp, IE_Pressed, this, &AFCPencilCharacter::ZoomIn);
 	In->BindKey(EKeys::MouseScrollDown, IE_Pressed, this, &AFCPencilCharacter::ZoomOut);
@@ -120,8 +123,20 @@ void AFCPencilCharacter::Landed(const FHitResult& Hit)
 	Squash(1.25f, 0.8f);
 }
 
-void AFCPencilCharacter::SwingL() { Swing->RequestSwing(false); }
-void AFCPencilCharacter::SwingR() { Swing->RequestSwing(true); }
+void AFCPencilCharacter::SwingL() { Swing->LeftPressed(); }
+void AFCPencilCharacter::SwingLUp() { Swing->LeftReleased(); }
+void AFCPencilCharacter::SwingR() { Swing->RightPressed(); }
+void AFCPencilCharacter::SwingRUp() {}
+
+void AFCPencilCharacter::OnStruck(const FVector& KnockDir)
+{
+	if (bInvulnerable) return;
+	HurtLeft = 0.25f;
+	Sprite->SetTint(FLinearColor(1.f, 0.15f, 0.15f, 1.f));
+	DrawDebugString(GetWorld(), GetActorLocation() + FVector(0, 0, 130.f), TEXT("HIT"), nullptr, FColor::Red, 1.f, true, 1.5f);
+	LaunchCharacter(FVector(KnockDir.X >= 0.f ? 1.f : -1.f, 0.f, 0.f) * 450.f + FVector(0, 0, 150.f), true, true);
+	AddCameraShake(6.f, 0.15f);
+}
 
 void AFCPencilCharacter::AddCameraShake(float AmpCm, float Duration)
 {
@@ -138,6 +153,7 @@ void AFCPencilCharacter::Tick(float DeltaTime)
 	if (DashLeft > 0.f)
 	{
 		DashLeft -= DeltaTime;
+		if (DashTime - DashLeft >= IFrameTime) bInvulnerable = false;  // short i-frames at the start of the dash
 		M->Velocity.X = DashDir * DashSpeed; M->Velocity.Z = 0.f;
 		AddMovementInput(FVector(1.f, 0.f, 0.f), DashDir);
 		if (DashLeft <= 0.f)
@@ -190,6 +206,7 @@ void AFCPencilCharacter::Tick(float DeltaTime)
 	CamPos.Y = Target.Y;
 	Camera->SetWorldLocation(CamPos + Shake);
 	UpdateSprite();
+	if (HurtLeft > 0.f) { HurtLeft -= RealDt; if (HurtLeft <= 0.f) Sprite->SetTint(FLinearColor::White); }
 
 	// Squash/stretch eases back to 1 in ~0.12 s.
 	const float K = 1.f - FMath::Exp(-RealDt * 25.f);
@@ -199,9 +216,9 @@ void AFCPencilCharacter::Tick(float DeltaTime)
 	if (Weapon && GEngine)
 	{
 		GEngine->AddOnScreenDebugMessage(1000, 0.f, FColor::Cyan, FString::Printf(
-			TEXT("[%d] %s   M %.1f kg  I %.3f kg m2  R %.2f m\nomega %.1f rad/s   tip speed %.1f m/s\nlast: %s\nswing time %.3f s   iframes %d   debug(F1) %d\nKeys: A/D move, Space jump, Shift dash, LMB/RMB swing, 1-4 weapon, F1 hitboxes"),
+			TEXT("[%d] %s   M %.1f kg  I %.3f kg m2  R %.2f m\nomega %.1f rad/s   tip speed %.1f m/s\nstate: %s   charge %.0f%%\nlast: %s\nswing time %.3f s   iframes %d   debug(F1) %d\nKeys: A/D move, Space jump, Shift dash, LMB tap swing (down/up combo), LMB hold charge, RMB parry, 1-4 weapon, F1 hitboxes"),
 			PresetIdx + 1, *Weapon->PresetName, Weapon->Mass, Weapon->Inertia, Weapon->Reach,
-			Swing->GetOmega(), Swing->GetTipSpeed(), *Swing->GetLastHitText(), Swing->GetLastSwingDur(), bInvulnerable ? 1 : 0, GFCDebugHitboxes ? 1 : 0));
+			Swing->GetOmega(), Swing->GetTipSpeed(), *Swing->GetStateText(), Swing->GetCharge() * 100.f, *Swing->GetLastHitText(), Swing->GetLastSwingDur(), bInvulnerable ? 1 : 0, GFCDebugHitboxes ? 1 : 0));
 	}
 }
 
