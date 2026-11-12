@@ -1,0 +1,32 @@
+#pragma once
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "FCDummyTarget.generated.h"
+
+class UStaticMeshComponent;
+class UTextRenderComponent;
+
+/** Human-sized cylinder: accumulates damage, punches/squashes and gets knocked back on hit. */
+UCLASS()
+class AFCDummyTarget : public AActor
+{
+	GENERATED_BODY()
+public:
+	AFCDummyTarget();
+	virtual void Tick(float DeltaTime) override;
+
+	/** Stage: 0 small / 1 medium / 2 large. Dir = world impact direction. */
+	void ReceiveFCHit(float Damage, int32 Stage, const FVector& Dir);
+
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> Body;
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UTextRenderComponent> Label;
+	UPROPERTY(EditAnywhere, Category = "Reaction") float KnockSpeed = 120.f;   // cm/s per stage step
+	UPROPERTY(EditAnywhere, Category = "Reaction") float PunchStrength = 6.f;  // scale-spring velocity per stage step
+
+	float TotalDamage = 0.f;
+
+private:
+	float Punch = 0.f, PunchVel = 0.f;
+	FVector Off = FVector::ZeroVector, OffVel = FVector::ZeroVector;
+	FVector BaseScale = FVector(0.6f, 0.6f, 1.8f);
+};

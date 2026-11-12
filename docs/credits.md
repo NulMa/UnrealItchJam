@@ -14,4 +14,5 @@
 | UE TopDown 템플릿, Level Prototyping, Mannequin | Epic Games | UE EULA | 프로토타입(교체 예정) |
 
 ## 잼 전 제작물 신고
-- 게임 설계: NulMa/AniDoodle(2026-01, Unity 프로토)의 도트 무기·보스(Nekormancer) 아이디어. 코드·에셋은 잼 기간에 새로 제작.
+- 게임 설계: NulMa/AniDoodle(2026-01, Unity 프로토)의 도트 무기·보스(Nekormancer) 아이디어. 코드는 잼 기간에 새로 작성.
+- 스프라이트: AniDoodle의 Pencilius(연필) 32×32 시트, Nekormancer 파츠(몸체·손·미끼·고양이, 4프레임 보일링 시트) — 잼 전 제작물로 신고. 최종 제출본에서 계속 쓸지, 새로 그린 것으로 바꿀지 미정.
