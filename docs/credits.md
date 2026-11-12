@@ -43,3 +43,7 @@
 | kor_janggu_deong.wav, kor_janggu_kung.wav, kor_janggu_ta.wav, kor_kkwaenggwari.wav, kor_buk.wav, kor_jing.wav | Korean percussion SFX (janggu, kkwaenggwari, buk, jing) | synthesized in-house, procedural (Game/FinalCut/Tools/gen_kor_audio.py), no third-party samples | n/a | original / ours |
 | bgm_madang.wav | Madang gutgeori BGM loop (12/8, 80 BPM, 8 cycles) | synthesized in-house, procedural (Game/FinalCut/Tools/gen_kor_audio.py), no third-party samples | n/a | original / ours |
 | Malttugi_*.png (AniDoodle + Fills) | Stage-2 boss Malttugi placeholder sprites | generated in-house, procedural (Game/FinalCut/Tools/gen_malttugi_art.py) | n/a | original / ours |
+
+## AI 도구 (잼 제출 시 명시)
+- Meshy (text-to-3D, preview 모드): 소품 3종(트렁크, 실크햇, 청사초롱). 무료 플랜이면 CC BY 4.0 → "3D props generated with Meshy (meshy.ai)" 표기. 플랜 확인 필요.
+- 말뚝이 스프라이트·마당 카드·국악 타악기/굿거리 BGM: 자체 절차적 생성(Python, PIL/numpy), 외부 샘플 없음.
