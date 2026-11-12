@@ -118,9 +118,9 @@ AFCNekormancerProp::AFCNekormancerProp()
 void AFCNekormancerProp::BeginPlay()
 {
 	Super::BeginPlay();
-	Body->SetSprite(FCLoadTex(TEXT("Nekormancer_Body")), 4, 10.f);
-	HandA->SetSprite(FCLoadTex(TEXT("Nekormancer_HandA")), 4, 10.f);
-	HandB->SetSprite(FCLoadTex(TEXT("Nekormancer_handB")), 4, 10.f);
+	Body->SetSprite(FCLoadTex(TEXT("Nekormancer_Body")), 4, 0.f);  // no line boil on the boss (held frame)
+	HandA->SetSprite(FCLoadTex(TEXT("Nekormancer_HandA")), 4, 0.f);
+	HandB->SetSprite(FCLoadTex(TEXT("Nekormancer_handB")), 4, 0.f);
 	BaitA->SetSprite(FCLoadTex(TEXT("Nekormancer_BaitA")), 1, 0.f);
 	BaitB->SetSprite(FCLoadTex(TEXT("Nekormancer_BaitB")), 1, 0.f);
 
@@ -410,7 +410,7 @@ void AFCNekormancerProp::ResetBoss()
 	BossHP = MaxHP; bPhase2 = false; TotalDamage = 0.f;
 	Step = EStep::Idle; Pat = EPat::None; LastPat = EPat::None; StepT = 0.f; DashesLeft = 0;
 	HX[0] = -HandSpread; HX[1] = HandSpread; HZ[0] = HZ[1] = HandHeight;
-	if (UTexture2D* T = FCLoadTex(TEXT("Nekormancer_Body"))) Body->SetSprite(T, 4, 10.f);
+	if (UTexture2D* T = FCLoadTex(TEXT("Nekormancer_Body"))) Body->SetSprite(T, 4, 0.f);
 	for (UFCSpriteComponent* C : { HandA.Get(), HandB.Get(), BaitA.Get(), BaitB.Get() }) C->SetVisibility(true);
 	LineA->SetVisibility(true); LineB->SetVisibility(true);
 	DeadT = -1.f; Body->SetVisibility(true);

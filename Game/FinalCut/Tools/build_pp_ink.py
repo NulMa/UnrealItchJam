@@ -4,8 +4,8 @@
 import unreal
 
 CFG = dict(
-    ink=(0.10, 0.085, 0.07, 1), paper=(0.90, 0.84, 0.69, 1),
-    width=2.2, boil=1.2, wobble_amp=1.8, wobble_freq=28.0, boil_fps=8.0, normal_sens=1.6, color_sens=2.5, saturation=0.42, paper_scale=3.0, crumple=0.22,
+    ink=(0.035, 0.03, 0.028, 1), paper=(0.42, 0.39, 0.33, 1),
+    width=2.2, boil=1.2, wobble_amp=1.8, wobble_freq=28.0, boil_fps=8.0, normal_sens=1.6, color_sens=2.5, saturation=0.10, contrast=0.6, lo=0.07, hi=0.50, paper_scale=3.0, crumple=0.22,
     void_lum=0.03,          # non-stencil pixels darker than this become blank paper (backdrop/sky)
     tint=(1.0, 0.95, 0.82),  # old-paper yellow tint
 )
@@ -118,13 +118,16 @@ float cC = SceneTextureLookup(b2+float2(0,px.y*w2),1,false).r, cD = SceneTexture
 float e2 = saturate(((abs(cA-c00)+abs(cB-c00)+abs(cC-c00)+abs(cD-c00))/max(c00,1.0))*18.0-0.3);
 ink = max(ink, saturate(e2) * twice * lerp(0.5, 0.9, n.h(float2(k, 2.2))) * step(0.25, n.v(wq*1.1 + sd + 170.0)));
 ink *= (1.0 - spriteNear);
-// --- compose: fill/paper are stable, only ink boils ---
+// --- compose: grade the SET into a muted dark-gray band; figures (sprites, weapon) pass through untouched ---
+if (M0.r < 1.0e6) return c0;                                  // player/boss/weapon: keep their own white values
 float lum = dot(c0, float3(0.299,0.587,0.114));
-float3 col = lerp(lum.xxx, c0, Sat) * float3(TINT);
-if (lum < VOID && d0 > 60000.0 && M0.r > 1.0e6) col = Paper.rgb;
+float3 col = lerp(lum.xxx, c0, Sat);                          // 5-15 % saturation
+col = lerp(lum.xxx * 0.0 + 0.5, col, CON) ;                   // weaker contrast around mid-gray
+col = lerp(LO.xxx, HI.xxx, saturate(col)) * float3(TINT);     // squash into dark..gray (no whites)
+if (lum < VOID && d0 > 60000.0) col = Paper.rgb;              // empty void = dim paper
 col *= clamp(grain, 0.6, 1.15);
-return lerp(col, Ink.rgb * lerp(0.85, 1.15, g1), ink);
-'''.replace('TINT', '%f,%f,%f' % CFG['tint']).replace('VOID', '%f' % CFG['void_lum'])
+return lerp(col, Ink.rgb, ink);
+'''.replace('CON', '%f' % CFG['contrast']).replace('LO.xxx', '(%f).xxx' % CFG['lo']).replace('HI.xxx', '(%f).xxx' % CFG['hi']).replace('TINT', '%f,%f,%f' % CFG['tint']).replace('VOID', '%f' % CFG['void_lum'])
 
 wpn = MEL.create_material_expression(p, unreal.MaterialExpressionWorldPosition, -900, 1800)
 # --- sprite mask: CustomDepth sampled at center + 4 offsets via SceneTexture nodes ---

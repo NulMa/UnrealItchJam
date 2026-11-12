@@ -48,7 +48,7 @@ private:
 	float CurFPS = 0.f;
 	bool bFlipState = false;
 	float FlashState = 0.f;
-	FLinearColor InkState = FLinearColor(0.05f, 0.045f, 0.04f, 1.f);
+	FLinearColor InkState = FLinearColor(0.97f, 0.96f, 0.94f, 1.f);  // default: white figure (player); boss/cats override
 	FVector2D SizeCm = FVector2D::ZeroVector;
 	FVector2D ScaleMul = FVector2D(1.0, 1.0);
 	FVector Anchor = FVector::ZeroVector;

@@ -9,6 +9,7 @@ AFCDotWeapon::AFCDotWeapon()
 	Mesh = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("Mesh"));
 	Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Mesh->SetCastShadow(false);
+	Mesh->SetRenderCustomDepth(true);  // excluded from the PP ink/grade pass: the player's weapon stays crisp and bright
 	SetRootComponent(Mesh);
 
 	Trail = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("Trail"));

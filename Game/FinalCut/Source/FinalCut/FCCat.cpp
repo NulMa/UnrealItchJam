@@ -34,7 +34,7 @@ void AFCCat::BeginPlay()
 	Super::BeginPlay();
 	TexA = LoadObject<UTexture2D>(nullptr, TEXT("/Game/AniDoodle/Sprites/Nekormancer_mariocatA.Nekormancer_mariocatA"));
 	TexB = LoadObject<UTexture2D>(nullptr, TEXT("/Game/AniDoodle/Sprites/Nekormancer_mariocatB.Nekormancer_mariocatB"));
-	if (TexA) { Sprite->SetSprite(TexA, 4, 10.f); Sprite->SetContentRect(27, 191, 110, 249); } else UE_LOG(LogTemp, Error, TEXT("FC: missing cat texture A"));
+	if (TexA) { Sprite->SetSprite(TexA, 4, 0.f); Sprite->SetInkColor(UFCSpriteComponent::DepthInk(0.f)); Sprite->SetContentRect(27, 191, 110, 249); } else UE_LOG(LogTemp, Error, TEXT("FC: missing cat texture A"));
 	FaceDir(Dir);
 }
 
@@ -149,7 +149,7 @@ void AFCCat::Tick(float DeltaTime)
 					Vel = FVector(Target.X - Next.X, 0.f, Target.Z - Next.Z).GetSafeNormal() * ReflectSpeed;
 					if (Vel.IsNearlyZero()) Vel = -Dir * ReflectSpeed;
 					FaceDir(Vel);
-					if (TexB) { Sprite->SetSprite(TexB, 4, 12.f); Sprite->SetContentRect(164, 200, 240, 248); }
+					if (TexB) { Sprite->SetSprite(TexB, 4, 0.f); Sprite->SetContentRect(164, 200, 240, 248); }
 					Sprite->SetTint(FLinearColor(0.6f, 1.f, 1.f, 1.f));
 					UE_LOG(LogTemp, Log, TEXT("FC: CAT PARRIED"));
 					return;

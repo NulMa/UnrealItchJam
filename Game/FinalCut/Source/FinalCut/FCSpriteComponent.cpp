@@ -150,5 +150,6 @@ void UFCSpriteComponent::PlayOnce(UTexture2D* Tex, int32 Frames, float FPS)
 FLinearColor UFCSpriteComponent::DepthInk(float RelY)
 {
 	const float T = FMath::Clamp(-RelY / 300.f, 0.f, 1.f);  // 0 at/in front of reference, 1 = 300 cm back
-	return FMath::Lerp(FLinearColor(0.05f, 0.045f, 0.04f, 1.f), FLinearColor(0.30f, 0.27f, 0.23f, 1.f), T);
+	// Boss reads as a slightly red-tinted white figure on the dark/gray set; further back = dimmer and more muted.
+	return FMath::Lerp(FLinearColor(1.0f, 0.86f, 0.84f, 1.f), FLinearColor(0.70f, 0.57f, 0.55f, 1.f), T);
 }
