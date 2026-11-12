@@ -131,6 +131,7 @@ protected:
 	FVector BaitWorld(int32 I) const;
 
 	bool bDormant = true;
+	bool bAltRects = false;  // true: talchum (Malttugi) silhouette hitbox tables
 	bool bBowActive = false; float BowDip = 0.f;  // [StageShow]
 	float Punch = 0.f, PunchVel = 0.f, FlashV = 0.f, FlashRate = 5.f, Time = 0.f, HandHeight = 700.f;
 	float BossHP = 300.f;

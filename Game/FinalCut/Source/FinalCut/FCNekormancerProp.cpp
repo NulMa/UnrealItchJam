@@ -24,6 +24,11 @@ struct FTexRect { int32 X0, Y0, X1, Y1; };  // texels in the sprite frame, origi
 const FTexRect RBody[] = { {214,0,241,16}, {105,16,249,48}, {6,48,249,64}, {1,64,225,80}, {1,80,207,96}, {2,96,188,112}, {48,112,156,128}, {61,128,156,144}, {80,144,117,160}, {75,160,89,176} };
 const FTexRect RHandA[] = { {2,96,49,144}, {7,144,18,160} };
 const FTexRect RHandB[] = { {191,48,254,80}, {208,80,248,96} };
+// Malttugi (talchum boss) silhouettes, from the art bounding bands (Tools/gen_malttugi_art.py). Same box counts as above.
+const FTexRect TBody[] = { {105,0,155,18}, {93,18,164,36}, {82,36,176,54}, {83,54,185,72}, {81,72,188,90}, {82,90,188,108}, {86,108,171,126}, {23,126,235,144}, {21,144,237,162}, {23,162,234,181} };
+const FTexRect THandA[] = { {25,80,69,127}, {0,127,50,174} };
+const FTexRect THandB[] = { {186,35,232,81}, {208,81,256,128} };
+static_assert(UE_ARRAY_COUNT(TBody) == UE_ARRAY_COUNT(RBody) && UE_ARRAY_COUNT(THandA) == UE_ARRAY_COUNT(RHandA) && UE_ARRAY_COUNT(THandB) == UE_ARRAY_COUNT(RHandB), "box counts are fixed at construction");
 const FTexRect RBaitA[] = { {6,0,59,48}, {5,48,42,56}, {6,56,28,64} };
 const FTexRect RBaitB[] = { {47,0,58,8}, {13,8,59,32}, {6,32,44,56}, {6,56,13,64} };
 
@@ -90,7 +95,7 @@ UTexture2D* AFCNekormancerProp::LoadKitTex(const FString& Name, const TCHAR* Fal
 
 FVector AFCNekormancerProp::HandArtBottomOffset(int32 I) const
 {
-	return I == 0 ? ArtBottomCenter(HandA, RHandA, UE_ARRAY_COUNT(RHandA)) : ArtBottomCenter(HandB, RHandB, UE_ARRAY_COUNT(RHandB));
+	return I == 0 ? ArtBottomCenter(HandA, bAltRects ? THandA : RHandA, UE_ARRAY_COUNT(RHandA)) : ArtBottomCenter(HandB, bAltRects ? THandB : RHandB, UE_ARRAY_COUNT(RHandB));
 }
 
 AFCNekormancerProp::AFCNekormancerProp()
@@ -267,7 +272,7 @@ float AFCNekormancerProp::TelegraphLen() const
 float AFCNekormancerProp::HandZForBotZ(int32 I, float BotZ) const
 {
 	const UFCSpriteComponent* H = I == 0 ? HandA.Get() : HandB.Get();
-	const FTexRect* R = I == 0 ? RHandA : RHandB;
+	const FTexRect* R = I == 0 ? (bAltRects ? THandA : RHandA) : (bAltRects ? THandB : RHandB);
 	const int32 N = I == 0 ? UE_ARRAY_COUNT(RHandA) : UE_ARRAY_COUNT(RHandB);
 	return BotZ - ArtBottomCenter(H, R, N).Z;
 }
@@ -506,8 +511,8 @@ void AFCNekormancerProp::Tick(float DeltaTime)
 	const float BobB = FMath::Sin(Time * BobSpeed + 1.7f) * BobAmp * HandBobMul[1];
 	HandA->SetAnchor(FVector(Side * HX[0], 60.f, HZ[0] + BobA - BowDip));  // BowDip: [StageShow]
 	HandB->SetAnchor(FVector(Side * HX[1], 60.f, HZ[1] + BobB - BowDip));
-	FVector OA = ArtBottomCenter(HandA, RHandA, UE_ARRAY_COUNT(RHandA)); OA.X *= Side;
-	FVector OB = ArtBottomCenter(HandB, RHandB, UE_ARRAY_COUNT(RHandB)); OB.X *= Side;
+	FVector OA = ArtBottomCenter(HandA, bAltRects ? THandA : RHandA, UE_ARRAY_COUNT(RHandA)); OA.X *= Side;
+	FVector OB = ArtBottomCenter(HandB, bAltRects ? THandB : RHandB, UE_ARRAY_COUNT(RHandB)); OB.X *= Side;
 	const FVector BotA = HandA->GetRelativeLocation() + OA;
 	const FVector BotB = HandB->GetRelativeLocation() + OB;
 	const float BaitHalfH = BaitA->GetSizeCm().Y * 0.5f;  // bait art top = frame top (y0 = 0)
@@ -526,9 +531,9 @@ void AFCNekormancerProp::Tick(float DeltaTime)
 
 	// Silhouette hitboxes follow the (bobbing / punched) sprites.
 	const FVector2D One(1.0, 1.0);
-	PlaceBoxes(Body, BodyBoxes, RBody, BodyMul, BodySide);
-	PlaceBoxes(HandA, HandABoxes, RHandA, One, Side);
-	PlaceBoxes(HandB, HandBBoxes, RHandB, One, Side);
+	PlaceBoxes(Body, BodyBoxes, bAltRects ? TBody : RBody, BodyMul, BodySide);
+	PlaceBoxes(HandA, HandABoxes, bAltRects ? THandA : RHandA, One, Side);
+	PlaceBoxes(HandB, HandBBoxes, bAltRects ? THandB : RHandB, One, Side);
 	PlaceBoxes(BaitA, BaitABoxes, RBaitA, One, Side);
 	PlaceBoxes(BaitB, BaitBBoxes, RBaitB, One, Side);
 
