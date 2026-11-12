@@ -4,7 +4,9 @@ import unreal
 MEL = unreal.MaterialEditingLibrary; EAL = unreal.EditorAssetLibrary
 m = unreal.load_asset('/Game/FinalCut/Materials/M_Toon')
 MEL.delete_all_material_expressions(m)
-m.set_editor_property('shading_model', unreal.MaterialShadingModel.MSM_UNLIT)
+# DefaultLit with black base + emissive toon: looks unlit, but writes GBuffer world normals so the
+# post-process can draw interior (normal/crease) edges on every part.
+m.set_editor_property('shading_model', unreal.MaterialShadingModel.MSM_DEFAULT_LIT)
 def vp(n, c, x, y):
     e = MEL.create_material_expression(m, unreal.MaterialExpressionVectorParameter, x, y)
     e.set_editor_property('parameter_name', n); e.set_editor_property('default_value', unreal.LinearColor(*c)); return e
@@ -33,6 +35,11 @@ cu.set_editor_property('inputs', ins)
 for a, b in [(col, 'C'), (ld, 'LD'), (nrm, 'N'), (sh, 'Sh'), (keep, 'K'), (vc, 'VC')]:
     MEL.connect_material_expressions(a, '', cu, b)
 MEL.connect_material_property(cu, '', unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+zero = MEL.create_material_expression(m, unreal.MaterialExpressionConstant, -300, 300); zero.set_editor_property('r', 0.0)
+one = MEL.create_material_expression(m, unreal.MaterialExpressionConstant, -300, 360); one.set_editor_property('r', 1.0)
+MEL.connect_material_property(zero, '', unreal.MaterialProperty.MP_BASE_COLOR)
+MEL.connect_material_property(zero, '', unreal.MaterialProperty.MP_SPECULAR)
+MEL.connect_material_property(one, '', unreal.MaterialProperty.MP_ROUGHNESS)
 MEL.recompile_material(m); EAL.save_loaded_asset(m)
 for n, c, s in [('MI_Toon_Set', (1.0, 1.0, 1.0), 0.6), ('MI_Toon_Ink', (1.1, 1.1, 1.1), 0.65), ('MI_Toon_Dark', (0.78, 0.78, 0.78), 0.6), ('MI_Toon_Foreground', (0.42, 0.42, 0.42), 0.7)]:
     mi = unreal.load_asset('/Game/FinalCut/Materials/' + n)
