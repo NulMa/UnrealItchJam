@@ -1,0 +1,45 @@
+#pragma once
+#include "CoreMinimal.h"
+#include "Components/StaticMeshComponent.h"
+#include "FCSpriteComponent.generated.h"
+
+class UTexture2D;
+class UMaterialInstanceDynamic;
+
+/** Flipbook sprite quad in the XZ play plane (faces -Y camera). Fixed 5 cm per texel. */
+UCLASS(ClassGroup = (FC))
+class UFCSpriteComponent : public UStaticMeshComponent
+{
+	GENERATED_BODY()
+public:
+	UFCSpriteComponent();
+	virtual void OnRegister() override;
+
+	void SetSprite(UTexture2D* Tex, int32 Frames, float FPS);
+	void SetFlip(bool bFlip);
+	void SetFlash(float Flash);
+	void SetTint(const FLinearColor& Tint);
+	/** Relative location of the pivot (bottom-center if bPivotBottom, else center). */
+	void SetAnchor(const FVector& RelLoc);
+	FVector2D GetSizeCm() const { return SizeCm; }
+	/** Extra scale multiplier (e.g. hit punch) on top of the fixed pixel size. */
+	void SetScaleMul(const FVector2D& Mul);
+
+	UPROPERTY(EditAnywhere, Category = "Sprite") bool bPivotBottom = false;
+	UPROPERTY(EditAnywhere, Category = "Sprite") float CmPerTexel = 5.f;
+
+private:
+	void EnsureMID();
+	void ApplyLocation();
+	void ApplyScale();
+
+	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> MID;
+	UPROPERTY() TObjectPtr<UTexture2D> CurTex;
+	int32 CurFrames = 0;
+	float CurFPS = 0.f;
+	bool bFlipState = false;
+	float FlashState = 0.f;
+	FVector2D SizeCm = FVector2D::ZeroVector;
+	FVector2D ScaleMul = FVector2D(1.0, 1.0);
+	FVector Anchor = FVector::ZeroVector;
+};

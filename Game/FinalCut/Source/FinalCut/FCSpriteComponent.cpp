@@ -1,0 +1,96 @@
+#include "FCSpriteComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/Texture2D.h"
+#include "Materials/MaterialInterface.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "UObject/ConstructorHelpers.h"
+
+UFCSpriteComponent::UFCSpriteComponent()
+{
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> Plane(TEXT("/Engine/BasicShapes/Plane.Plane"));
+	if (Plane.Succeeded()) SetStaticMesh(Plane.Object);
+	// UE roll is clockwise from behind: -90 sends plane normal (+Z) to -Y and plane +Y to +Z.
+	SetRelativeRotation(FRotator(0.f, 0.f, -90.f));
+	SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	SetCastShadow(false);
+}
+
+void UFCSpriteComponent::OnRegister()
+{
+	Super::OnRegister();
+	EnsureMID();
+}
+
+void UFCSpriteComponent::EnsureMID()
+{
+	if (MID) return;
+	UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/AniDoodle/M_SpriteFlipbook.M_SpriteFlipbook"));
+	if (!Base) { UE_LOG(LogTemp, Error, TEXT("FC: M_SpriteFlipbook not found")); return; }
+	MID = UMaterialInstanceDynamic::Create(Base, this);
+	SetMaterial(0, MID);
+	if (CurTex) MID->SetTextureParameterValue(TEXT("Tex"), CurTex);
+	if (CurFrames > 0) { MID->SetScalarParameterValue(TEXT("Frames"), CurFrames); MID->SetScalarParameterValue(TEXT("FPS"), CurFPS); }
+	MID->SetScalarParameterValue(TEXT("Flip"), bFlipState ? 1.f : 0.f);
+	MID->SetScalarParameterValue(TEXT("Flash"), FlashState);
+}
+
+void UFCSpriteComponent::SetSprite(UTexture2D* Tex, int32 Frames, float FPS)
+{
+	if (!Tex) { UE_LOG(LogTemp, Warning, TEXT("FC: SetSprite null texture")); return; }
+	Frames = FMath::Max(1, Frames);
+	EnsureMID();
+	const bool bSame = (Tex == CurTex && Frames == CurFrames);
+	CurTex = Tex; CurFrames = Frames; CurFPS = FPS;
+	if (!MID) return;
+	MID->SetScalarParameterValue(TEXT("FPS"), FPS);
+	if (bSame) return;
+	MID->SetTextureParameterValue(TEXT("Tex"), Tex);
+	MID->SetScalarParameterValue(TEXT("Frames"), Frames);
+	SizeCm = FVector2D((Tex->GetSizeX() / Frames) * CmPerTexel, Tex->GetSizeY() * CmPerTexel);
+	ApplyScale();
+	ApplyLocation();
+}
+
+void UFCSpriteComponent::SetFlip(bool bFlip)
+{
+	if (bFlip == bFlipState && MID) return;
+	bFlipState = bFlip;
+	if (MID) MID->SetScalarParameterValue(TEXT("Flip"), bFlip ? 1.f : 0.f);
+}
+
+void UFCSpriteComponent::SetFlash(float Flash)
+{
+	if (Flash == FlashState && MID) return;
+	FlashState = Flash;
+	if (MID) MID->SetScalarParameterValue(TEXT("Flash"), Flash);
+}
+
+void UFCSpriteComponent::SetTint(const FLinearColor& Tint)
+{
+	EnsureMID();
+	if (MID) MID->SetVectorParameterValue(TEXT("Tint"), Tint);
+}
+
+void UFCSpriteComponent::SetAnchor(const FVector& RelLoc)
+{
+	Anchor = RelLoc;
+	ApplyLocation();
+}
+
+void UFCSpriteComponent::SetScaleMul(const FVector2D& Mul)
+{
+	ScaleMul = Mul;
+	ApplyScale();
+	ApplyLocation();
+}
+
+void UFCSpriteComponent::ApplyScale()
+{
+	// Plane is 100x100 in XY; after the roll X -> world X (width), Y -> world Z (height).
+	SetRelativeScale3D(FVector(SizeCm.X * ScaleMul.X / 100.0, SizeCm.Y * ScaleMul.Y / 100.0, 1.0));
+}
+
+void UFCSpriteComponent::ApplyLocation()
+{
+	SetRelativeLocation(Anchor + (bPivotBottom ? FVector(0.0, 0.0, SizeCm.Y * ScaleMul.Y * 0.5) : FVector::ZeroVector));
+}

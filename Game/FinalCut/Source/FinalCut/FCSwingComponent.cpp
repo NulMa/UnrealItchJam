@@ -1,6 +1,6 @@
 #include "FCSwingComponent.h"
 #include "FCDotWeapon.h"
-#include "FCDummyTarget.h"
+#include "FCHittable.h"
 #include "FCPencilCharacter.h"
 #include "Kismet/GameplayStatics.h"
 #include "DrawDebugHelpers.h"
@@ -124,7 +124,7 @@ void UFCSwingComponent::Step(float h)
 void UFCSwingComponent::Sweep(const TArray<FVector>& Prev, const TArray<FVector>& Cur)
 {
 	struct FCand { float Dmg = 0.f, Impact = 0.f; FVector Dir = FVector::ZeroVector; };
-	TMap<AFCDummyTarget*, FCand> Best;
+	TMap<AActor*, FCand> Best;
 	FCollisionQueryParams Q(SCENE_QUERY_STAT(FCSwing), false, GetOwner());
 	Q.AddIgnoredActor(Weapon);
 	const FCollisionShape Sphere = FCollisionShape::MakeSphere(AFCDotWeapon::CellCm * 1.5f);
@@ -140,26 +140,26 @@ void UFCSwingComponent::Sweep(const TArray<FVector>& Prev, const TArray<FVector>
 		const float Dmg = Col.Mass * FMath::Pow(V, DamageExponent) * DamageScale;
 		for (const FHitResult& Hit : Hits)
 		{
-			AFCDummyTarget* T = Cast<AFCDummyTarget>(Hit.GetActor());
-			if (!T || HitActors.Contains(T)) continue;
+			AActor* T = Hit.GetActor();
+			if (!T || !Cast<IFCHittable>(T) || HitActors.Contains(T)) continue;
 			FCand& C = Best.FindOrAdd(T);
 			if (Impact > C.Impact) { C.Impact = Impact; C.Dmg = Dmg; C.Dir = (Cur[i] - Prev[i]).GetSafeNormal(); }
 		}
 	}
-	for (const TPair<AFCDummyTarget*, FCand>& KV : Best)
+	for (const TPair<AActor*, FCand>& KV : Best)
 	{
 		HitActors.Add(KV.Key);
 		ApplyHit(KV.Key, KV.Value.Dmg, KV.Value.Impact, KV.Value.Dir);
 	}
 }
 
-void UFCSwingComponent::ApplyHit(AFCDummyTarget* T, float Dmg, float Impact, const FVector& Dir3)
+void UFCSwingComponent::ApplyHit(AActor* T, float Dmg, float Impact, const FVector& Dir3)
 {
 	const int32 Stage = Impact >= LargeImpact ? 2 : Impact >= MediumImpact ? 1 : 0;
 	static const TCHAR* StageName[] = { TEXT("small"), TEXT("medium"), TEXT("LARGE") };
 	LastHitText = FString::Printf(TEXT("dmg %.1f  impact %.1f  (%s)"), Dmg, Impact, StageName[Stage]);
 
-	T->ReceiveFCHit(Dmg, Stage, Dir3);
+	if (IFCHittable* H = Cast<IFCHittable>(T)) H->ReceiveFCHit(Dmg, Stage, Dir3);
 	static const FColor Colors[] = { FColor::White, FColor::Yellow, FColor::Red };
 	DrawDebugString(GetWorld(), T->GetActorLocation() + FVector(0, 0, 130.f), FString::Printf(TEXT("%.0f"), Dmg), nullptr, Colors[Stage], 1.f, true, 1.5f + Stage);
 

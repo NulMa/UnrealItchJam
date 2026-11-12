@@ -4,7 +4,8 @@
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/InputComponent.h"
-#include "Components/StaticMeshComponent.h"
+#include "FCSpriteComponent.h"
+#include "Engine/Texture2D.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/Engine.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -27,22 +28,17 @@ AFCPencilCharacter::AFCPencilCharacter()
 	M->SetPlaneConstraintEnabled(true);
 	M->SetPlaneConstraintNormal(FVector(0.f, 1.f, 0.f));  // lock to the XZ play plane
 
-	// Pencil placeholder: body cylinder with the cone tip pointing down.
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cyl(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cone(TEXT("/Engine/BasicShapes/Cone.Cone"));
-	BodyMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("BodyMesh"));
-	BodyMesh->SetupAttachment(GetCapsuleComponent());
-	if (Cyl.Succeeded()) BodyMesh->SetStaticMesh(Cyl.Object);
-	BodyMesh->SetRelativeLocation(FVector(0, 0, 10));
-	BodyMesh->SetRelativeScale3D(FVector(0.4f, 0.4f, 0.6f));
-	BodyMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	TipMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("TipMesh"));
-	TipMesh->SetupAttachment(GetCapsuleComponent());
-	if (Cone.Succeeded()) TipMesh->SetStaticMesh(Cone.Object);
-	TipMesh->SetRelativeLocation(FVector(0, 0, -32.5f));
-	TipMesh->SetRelativeRotation(FRotator(0, 0, 180.f));
-	TipMesh->SetRelativeScale3D(FVector(0.4f, 0.4f, 0.25f));
-	TipMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Sprite = CreateDefaultSubobject<UFCSpriteComponent>(TEXT("Sprite"));
+	Sprite->SetupAttachment(GetCapsuleComponent());
+	Sprite->bPivotBottom = true;
+	Sprite->SetAnchor(FVector(0.f, 0.f, -45.f));  // sprite bottom = capsule bottom
+	static ConstructorHelpers::FObjectFinder<UTexture2D> TI(TEXT("/Game/AniDoodle/Sprites/Pencilius_Idle.Pencilius_Idle"));
+	static ConstructorHelpers::FObjectFinder<UTexture2D> TR(TEXT("/Game/AniDoodle/Sprites/Pencilius_Run.Pencilius_Run"));
+	static ConstructorHelpers::FObjectFinder<UTexture2D> TJ(TEXT("/Game/AniDoodle/Sprites/Pencilius_Jump_Jumping.Pencilius_Jump_Jumping"));
+	if (TI.Succeeded()) TexIdle = TI.Object;
+	if (TR.Succeeded()) TexRun = TR.Object;
+	if (TJ.Succeeded()) TexJump = TJ.Object;
+
 
 	Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("Camera"));
 	Camera->SetupAttachment(GetCapsuleComponent());
@@ -84,6 +80,8 @@ void AFCPencilCharacter::SetupPlayerInputComponent(UInputComponent* In)
 	In->BindKey(EKeys::LeftShift, IE_Pressed, this, &AFCPencilCharacter::Dash);
 	In->BindKey(EKeys::LeftMouseButton, IE_Pressed, this, &AFCPencilCharacter::SwingL);
 	In->BindKey(EKeys::RightMouseButton, IE_Pressed, this, &AFCPencilCharacter::SwingR);
+	In->BindKey(EKeys::MouseScrollUp, IE_Pressed, this, &AFCPencilCharacter::ZoomIn);
+	In->BindKey(EKeys::MouseScrollDown, IE_Pressed, this, &AFCPencilCharacter::ZoomOut);
 	In->BindKey(EKeys::One, IE_Pressed, this, &AFCPencilCharacter::P1);
 	In->BindKey(EKeys::Two, IE_Pressed, this, &AFCPencilCharacter::P2);
 	In->BindKey(EKeys::Three, IE_Pressed, this, &AFCPencilCharacter::P3);
@@ -129,7 +127,10 @@ void AFCPencilCharacter::Tick(float DeltaTime)
 		const float A = ShakeAmp * ShakeLeft / ShakeDur;
 		Shake = FVector(FMath::FRandRange(-A, A), 0.f, FMath::FRandRange(-A, A));
 	}
+	CamDist = FMath::FInterpTo(CamDist, CamDistTarget, FApp::GetDeltaTime(), 8.f);
+	CamBase.Y = -CamDist;
 	Camera->SetRelativeLocation(CamBase + Shake);
+	UpdateSprite();
 
 	if (Weapon && GEngine)
 	{
@@ -138,4 +139,13 @@ void AFCPencilCharacter::Tick(float DeltaTime)
 			PresetIdx + 1, *Weapon->PresetName, Weapon->Mass, Weapon->Inertia, Weapon->Reach,
 			Swing->GetOmega(), Swing->GetTipSpeed(), *Swing->GetLastHitText()));
 	}
+}
+
+void AFCPencilCharacter::UpdateSprite()
+{
+	UTexture2D* T = TexIdle; int32 Frames = 2;
+	if (GetCharacterMovement()->IsFalling()) { T = TexJump; Frames = 2; }
+	else if (FMath::Abs(GetVelocity().X) > 20.f) { T = TexRun; Frames = 3; }
+	Sprite->SetSprite(T, Frames, 8.f);
+	Sprite->SetFlip(bFacingRight != bSpriteFacesRight);
 }

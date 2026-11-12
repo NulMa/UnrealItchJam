@@ -5,7 +5,7 @@
 #include "FCSwingComponent.generated.h"
 
 class AFCDotWeapon;
-class AFCDummyTarget;
+class AActor;
 
 UENUM()
 enum class EFCSwingState : uint8 { Rest, Windup, Swing, Brake, Recover };
@@ -38,7 +38,7 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Swing") float FrontArcDeg = 110.f;
 	UPROPERTY(EditAnywhere, Category = "Swing") float BackArcDeg = 250.f;
 	UPROPERTY(EditAnywhere, Category = "Swing") float MaxOmega = 60.f;       // rad/s safety clamp
-	UPROPERTY(EditAnywhere, Category = "Swing") FVector HandleOffset = FVector(25.f, 0.f, 10.f);
+	UPROPERTY(EditAnywhere, Category = "Swing") FVector HandleOffset = FVector(25.f, -5.f, 10.f);
 
 	UPROPERTY(EditAnywhere, Category = "Damage") float DamageExponent = 0.6f;
 	UPROPERTY(EditAnywhere, Category = "Damage") float DamageScale = 5.f;
@@ -68,7 +68,7 @@ private:
 	void StartSwing(bool bRightClick);
 	void EnterRest();
 	void Sweep(const TArray<FVector>& Prev, const TArray<FVector>& Cur);
-	void ApplyHit(AFCDummyTarget* T, float Dmg, float Impact, const FVector& Dir);
+	void ApplyHit(AActor* T, float Dmg, float Impact, const FVector& Dir);
 	void StartTimeFx(float StopTime, bool bSlowMo);
 	bool TimeFxTick(float RealDt);
 	void PlaceWeapon(float ThetaDeg) const;

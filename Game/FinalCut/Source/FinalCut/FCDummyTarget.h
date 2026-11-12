@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "FCHittable.h"
 #include "FCDummyTarget.generated.h"
 
 class UStaticMeshComponent;
@@ -8,7 +9,7 @@ class UTextRenderComponent;
 
 /** Human-sized cylinder: accumulates damage, punches/squashes and gets knocked back on hit. */
 UCLASS()
-class AFCDummyTarget : public AActor
+class AFCDummyTarget : public AActor, public IFCHittable
 {
 	GENERATED_BODY()
 public:
@@ -16,7 +17,7 @@ public:
 	virtual void Tick(float DeltaTime) override;
 
 	/** Stage: 0 small / 1 medium / 2 large. Dir = world impact direction. */
-	void ReceiveFCHit(float Damage, int32 Stage, const FVector& Dir);
+	virtual void ReceiveFCHit(float Damage, int32 Stage, const FVector& Dir) override;
 
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> Body;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UTextRenderComponent> Label;
