@@ -40,3 +40,12 @@ curl -s -H "Authorization: Bearer $KEY" https://api.meshy.ai/openapi/v1/balance
 - 리깅·애니메이션 필요한 캐릭터: Meshy.
 - 서브컬처(애니풍): 텍스트→3D보다 **2D 컨셉 이미지 → 이미지/멀티뷰→3D** 흐름이 안정적. 얼굴·머리는 텍스처 수정이나 툰 셰이더로 보완.
 - Roblox 반입 시 메시당 2만 삼각형 제한 → 리메시로 폴리 수 지정.
+
+## Polyfork (로우폴리 우선 소스, 11/12 추가)
+
+- https://polyfork.dev — 무료 로우폴리 3,251개 + 테마 키트 32개(키트 단위로 팔레트·스케일 통일). GLB/FBX/OBJ/USD. 계정·키 불필요.
+- 라이선스: 무료 모델은 상업 이용·수정 가능, 표기 의무 없음. 메시 파일은 CC BY 4.0(재배포 시 모델별 크레딧 유지). `.mjs` 소스와 HD판은 CC BY 아님. 그래도 제출 툴 목록·크레딧에 기재.
+- Claude Code 플러그인 설치됨: `polyfork@polyfork` (MCP `https://polyfork.dev/mcp`, 검색·조회·리믹스). 새 세션부터 사용.
+- CLI: `npx polyfork add <model>`.
+- 이번 잼 후보 키트: **Symphony Stagecraft**(프로시니엄 아치, 무대 단·계단, 객석 줄, 오페라 박스, 관객) — 무대/아레나. 그 외 Halloween Night, Dungeon & Crypt, Medieval Japan.
+- 적용: 텍스처 버리고 툰 머티리얼(흰·회·검 + 포인트) + 포스트 프로세스 외곽선 + 라인 보일링.
