@@ -8,6 +8,31 @@
 class UFCSpriteComponent;
 class UBoxComponent;
 class UStaticMeshComponent;
+class UTexture2D;
+
+/**
+ * Per-boss data kit: sprite base names (under /Game/AniDoodle/Sprites, each with an optional <Name>_Fill twin),
+ * card text, fight music and projectile skin. Defaults = Nekormancer. A missing texture falls back to the
+ * Nekormancer one (logged), so a half-delivered art set never crashes.
+ */
+struct FFCBossKit
+{
+	FString Body = TEXT("Nekormancer_Body");
+	FString BodyPhase2;                                  // body sheet after the phase change (empty = keep Body)
+	FString HandA = TEXT("Nekormancer_HandA");
+	FString HandB = TEXT("Nekormancer_handB");
+	FString BaitA = TEXT("Nekormancer_BaitA");
+	FString BaitB = TEXT("Nekormancer_BaitB");
+	FString Dead = TEXT("Nekormancer_Dead");
+	FString ProjectileA = TEXT("Nekormancer_mariocatA");  // dash sprite
+	FString ProjectileB = TEXT("Nekormancer_mariocatB");  // reflected sprite (empty = keep A)
+	bool bCatProjectile = true;                          // true: cat content rects / facing; false: whole-frame spinning shard
+	bool bHasBaits = true;                               // false: baits + lines hidden, bait boxes off
+	FString DisplayName = TEXT("NEKORMANCER");
+	FString Subtitle = TEXT("the Cat Conjurer");
+	FString FightMusic = TEXT("bgm_fight");
+	FString PhaseBanner = TEXT("PHASE 2");
+};
 
 /** Look/scale check for the boss: body, two hands with baits on lines. No AI. Takes hits like the dummy. */
 UCLASS()
@@ -54,6 +79,14 @@ public:
 	/** Interrupt and start a pattern now: "Reposition", "Swap", "CatDash". */
 	UFUNCTION(BlueprintCallable, Category = "Test") void ForcePattern(const FString& Name);
 
+	/** Sprite names / card text / music / projectile skin (a subclass sets it in its constructor). */
+	FFCBossKit Kit;
+	bool IsPhase2() const { return bPhase2; }
+	/** Running beat counter for beat-driven bosses (-1 = none / not started). */
+	virtual int32 GetBeatIndex() const { return -1; }
+	/** Kit texture with fallback: Name, else the Nekormancer Fallback (logged). Name == Fallback loads it directly. */
+	static UTexture2D* LoadKitTex(const FString& Name, const TCHAR* Fallback);
+
 	void ResetBoss();
 	/** [StageShow] Curtain-call bow after death: hands reappear and dip DipCm down. Off restores the hidden dead look. */
 	void SetBow(bool bOn, float DipCm);
@@ -67,10 +100,23 @@ public:
 	/** A reflected cat hit the body: big damage + large stage juice. */
 	void CatImpact(const FVector& Pt, const FVector& Dir);
 
-private:
+protected:
+	// ---- Hooks for boss variants (AFCTalchumBoss). The base implementations are the Nekormancer behaviour. ----
+	virtual void UpdateAI(float Dt);
+	/** Called once when HP first drops to <= 50% (bPhase2 is already set). */
+	virtual void OnPhase2();
+	/** End of ResetBoss (variant state reset). */
+	virtual void OnResetBoss() {}
+	virtual FString PatternNameImpl() const;
+	/** True if the variant handled the forced pattern name. */
+	virtual bool ForcePatternImpl(const FString& Name) { return false; }
+	/** Art bottom-centre of hand I (from its texel boxes) as an offset from the hand sprite centre (sprite-local X/Z, cm). */
+	FVector HandArtBottomOffset(int32 I) const;
+	/** Per-hand idle-bob multiplier (1 = normal bob, 0 = still). */
+	float HandBobMul[2] = { 1.f, 1.f };
+
 	enum class EPat : uint8 { None, Reposition, Swap, CatDash };
 	enum class EStep : uint8 { Idle, Telegraph, Active, Recovery, Dead };
-	void UpdateAI(float Dt);
 	void UpdateFacing();
 	float Side() const { return bFlipped ? -1.f : 1.f; }
 	bool bFlipped = false, bFacingInit = false;

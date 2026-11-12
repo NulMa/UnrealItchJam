@@ -37,6 +37,9 @@ public:
 	/** Pooled world-to-screen number: Stage 0 small / 1 medium / 2 large. */
 	static void NotifyDamage(const FVector& WorldPos, float Amount, int32 Stage);
 	static void NotifyText(const FVector& WorldPos, const FString& Text, const FLinearColor& Col, float Life = 0.9f);
+	/** Scene 2 ending: full-screen paper card "THAT'S A WRAP ON DIRECTOR'S CUT", credits, thanks, return-to-title prompt. false hides it. */
+	static void NotifyEndingCard(bool bShow = true);
+	static bool IsEndingCardShown();
 
 	// --- Map transition (real time, unaffected by pause / time dilation) ---
 	/** Iris closes onto the player (IrisTime, ease-in), then a clapperboard slate snaps shut (SlateTime). IsTransitionOutDone() turns true afterwards; the screen then stays black + slate. */
@@ -76,6 +79,7 @@ private:
 	int32 TakeShown = 1;
 	FString BannerText;
 	double TitleStart = -1000.0; FString TitleText, TitleSub; float TitleScaleIn = 0.15f, TitleHold = 1.2f;  // [StageShow]
+	double EndingStart = -1000.0;  // < 0 = no ending card
 
 	// Map transition. TransStart < 0 with state In = "begin at the next paint" (so level-load hitches do not eat the iris).
 	enum class ETrans : uint8 { None, Out, Slate, In };

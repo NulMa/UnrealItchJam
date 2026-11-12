@@ -17,4 +17,7 @@ public:
 	UPROPERTY() TArray<FString> WeaponArt;
 	UPROPERTY() FString WeaponName;
 	UPROPERTY() int32 WeaponPresetIdx = 0;
+	/** Scene 2 (Malttugi, Lvl_Madang): best take that cleared it (0 = not yet) + cleared flag (ending seen). */
+	UPROPERTY() int32 BestTakeScene2 = 0;
+	UPROPERTY() bool bScene2Cleared = false;
 };

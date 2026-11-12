@@ -160,12 +160,14 @@ void PaintFlowCards(FPainter& P, const FVector2f& Sz, AFCPencilCharacter* Pl, do
 			P.Box(X + W - 22.f, Y + 10.f + s * 26.f, 14.f, 14.f, ColBg);
 		}
 		P.Text(TEXT("SCENE SELECT"), Font(EFont::Title, 48, 0), FVector2f(Sz.X * 0.5f, Y + 12.f), ColBg, FVector2f(0.5f, 0.f));
-		const int32 Best = Pl->GetBestTake();
+		const int32 Best = Pl->GetBestTake(), Best2 = Pl->GetBestTake2();
+		const bool bS2 = Pl->IsScene2Unlocked();
 		struct FRow { FString Label, Suffix; bool bCheck, bLocked; const TCHAR* Key; };
 		const FRow Rows[4] = {
 			{ FString(TEXT("Scene 0 ")) + Dot + TEXT(" Rehearsal"), FString(), true, false, TEXT("[0]") },
 			{ FString(TEXT("Scene 1 ")) + Dot + TEXT(" Nekormancer"), Best > 0 ? FString::Printf(TEXT("(best take: %d)"), Best) : FString(), Best > 0, false, TEXT("[1]") },
-			{ FString(TEXT("Scene 2 ")) + Dot + TEXT(" ??? (in production)"), FString(), false, true, TEXT("") },
+			bS2 ? FRow{ FString(TEXT("Scene 2 ")) + Dot + TEXT(" Malttugi"), Best2 > 0 ? FString::Printf(TEXT("(best take: %d)"), Best2) : FString(), Pl->IsScene2Cleared(), false, TEXT("[2]") }
+				: FRow{ FString(TEXT("Scene 2 ")) + Dot + TEXT(" ??? (clear Scene 1)"), FString(), false, true, TEXT("") },
 			{ FString(TEXT("Director's Cut ")) + Dot + TEXT(" locked"), FString(), false, true, TEXT("") } };
 		for (int32 i = 0; i < 4; ++i)
 		{
@@ -183,7 +185,7 @@ void PaintFlowCards(FPainter& P, const FVector2f& Sz, AFCPencilCharacter* Pl, do
 			if (R.bCheck) { DrawCheck(P, tx, fy + 16.f, 24.f, ColLine); tx += 36.f; }
 			if (!R.Suffix.IsEmpty()) P.Text(R.Suffix, F, FVector2f(tx, fy + 12.f), ColGrayLt, FVector2f(0.f, 0.f));
 		}
-		P.Text(TEXT("PRESS 0 OR 1"), Font(EFont::Pixel, 16, 0), FVector2f(Sz.X * 0.5f, Y + H - 38.f), ColBg, FVector2f(0.5f, 0.f));
+		P.Text(bS2 ? TEXT("PRESS 0, 1 OR 2") : TEXT("PRESS 0 OR 1"), Font(EFont::Pixel, 16, 0), FVector2f(Sz.X * 0.5f, Y + H - 38.f), ColBg, FVector2f(0.5f, 0.f));
 	}
 }
 }
@@ -276,6 +278,15 @@ void UFCHUDWidget::NotifyTitleCard(const FString& Title, const FString& Sub, flo
 		H->TitleStart = Title.IsEmpty() ? -1000.0 : FPlatformTime::Seconds();
 	}
 }
+void UFCHUDWidget::NotifyEndingCard(bool bShow)
+{
+	if (UFCHUDWidget* H = Get())
+	{
+		H->EndingStart = bShow ? FPlatformTime::Seconds() : -1000.0;
+		if (bShow) FFCSound::PlayOne2D(H, TEXT("sfx_curtain"), 0.6f, 0.9f);
+	}
+}
+bool UFCHUDWidget::IsEndingCardShown() { const UFCHUDWidget* H = Get(); return H && H->EndingStart > 0.0; }
 void UFCHUDWidget::NotifyBanner(const FString& Text) { if (UFCHUDWidget* H = Get()) { H->BannerText = Text; H->BannerStart = FPlatformTime::Seconds(); } }
 
 void UFCHUDWidget::AddPop(const FPop& P)
@@ -421,11 +432,12 @@ void UFCHUDWidget::PaintAll(const FGeometry& G, FSlateWindowElementList& Out, in
 				const float SW = FMath::Min(Sz.X * 0.55f, 864.f), FW = SW / BossFrames, SX = (Sz.X - SW) * 0.5f, SY = 112.f, SH = 51.f;
 				{
 					const FSlateFontInfo NF = Font(EFont::Title, 46, 0);
-					const float NW = FPainter::Measure(TEXT("NEKORMANCER"), NF).X + 70.f, NX = (Sz.X - NW) * 0.5f;
+					const FString& BossName = Boss->Kit.DisplayName;
+					const float NW = FPainter::Measure(BossName, NF).X + 70.f, NX = (Sz.X - NW) * 0.5f;
 					P.Box(NX + 4, 18.f + 5, NW, 66.f, WithA(ColLine, 0.3f * A));
 					P.Box(NX, 18.f, NW, 66.f, WithA(ColBg, 0.97f * A));
 					P.Frame(NX, 18.f, NW, 66.f, 3.f, WithA(ColLine, A));
-					P.Text(TEXT("NEKORMANCER"), NF, FVector2f(Sz.X * 0.5f, 22.f), WithA(ColLine, A));
+					P.Text(BossName, NF, FVector2f(Sz.X * 0.5f, 22.f), WithA(ColLine, A));
 				}
 				P.Box(SX - 5, SY - 5, SW + 10, SH + 10, WithA(ColBg, 0.92f * A));
 				P.Frame(SX - 5, SY - 5, SW + 10, SH + 10, 2.f, WithA(ColLine, A));
@@ -459,7 +471,7 @@ void UFCHUDWidget::PaintAll(const FGeometry& G, FSlateWindowElementList& Out, in
 
 		// ---- Scene / take slate mini + REC, top-right ----
 		{
-			const FString S = Pl->GetFlow() == EFCFlow::Rehearsal ? FString(TEXT("SCENE 0 - REHEARSAL")) : FString::Printf(TEXT("SCENE 1 - TAKE %d"), Pl->GetTakeNumber());
+			const FString S = Pl->GetFlow() == EFCFlow::Rehearsal ? FString(TEXT("SCENE 0 - REHEARSAL")) : FString::Printf(TEXT("SCENE %d - TAKE %d"), Pl->GetSceneNumber(), Pl->GetTakeNumber());
 			const FSlateFontInfo F = Font(EFont::Pixel, 18, 1);
 			const FVector2f TS = FPainter::Measure(S, F);
 			const float BW = TS.X + 28.f, BH = 66.f, BX = Sz.X - BW - 24.f, BY = 20.f;
@@ -537,9 +549,11 @@ void UFCHUDWidget::PaintAll(const FGeometry& G, FSlateWindowElementList& Out, in
 			P.Frame(BX, BY, BW, BH, 3.f, ColLine);
 			P.Line(FVector2f(BX + 12, BY + 78), FVector2f(BX + BW - 12, BY + 78), ColGrayLt, 2.f);
 			P.Line(FVector2f(BX + 12, BY + 150), FVector2f(BX + BW - 12, BY + 150), ColGrayLt, 2.f);
-			P.Text(TEXT("SCENE 1"), Font(EFont::Title, 52, 1), FVector2f(BX + 22, BY + 8), ColLine, FVector2f(0.f, 0.f));
+			const int32 SceneNo = Pl ? Pl->GetSceneNumber() : 1;
+			const FString SlateBoss = (Pl && Pl->GetBoss()) ? Pl->GetBoss()->Kit.DisplayName : FString(TEXT("NEKORMANCER"));
+			P.Text(FString::Printf(TEXT("SCENE %d"), SceneNo), Font(EFont::Title, 52, 1), FVector2f(BX + 22, BY + 8), ColLine, FVector2f(0.f, 0.f));
 			P.Text(FString::Printf(TEXT("TAKE %d"), TakeShown), Font(EFont::Title, 52, 1), FVector2f(BX + 22, BY + 84), ColLine, FVector2f(0.f, 0.f));
-			P.Text(TEXT("NEKORMANCER"), Font(EFont::Body, 30, 1), FVector2f(BX + 22, BY + 168), ColGrayLt, FVector2f(0.f, 0.f));
+			P.Text(SlateBoss, Font(EFont::Body, 30, 1), FVector2f(BX + 22, BY + 168), ColGrayLt, FVector2f(0.f, 0.f));
 			// hinged clapper arm
 			const FSlateRenderTransform RT = FSlateRenderTransform(FQuat2D(FMath::DegreesToRadians(-Open)));
 			const FGeometry Arm = G.MakeChild(FVector2f(BW, ArmH), FSlateLayoutTransform(FVector2f(BX, BY - ArmH - 3.f)), RT, FVector2f(0.f, 1.f));
@@ -570,11 +584,38 @@ void UFCHUDWidget::PaintAll(const FGeometry& G, FSlateWindowElementList& Out, in
 			const float Sc = Age < 0.2f ? FMath::Lerp(1.5f, 1.f, EaseOut(Age / 0.2f)) : 1.f;
 			P.Box(0, Sz.Y * 0.2f, Sz.X, Sz.Y * 0.24f, WithA(ColBg, 0.8f * A));
 			P.Text(TEXT("THAT'S A WRAP!"), Font(EFont::Title, 140, 3), FVector2f(Sz.X * 0.5f, Sz.Y * 0.28f), WithA(ColLine, A), FVector2f(0.5f, 0.5f), -2.f, Sc);
-			P.Text(FString(TEXT("Scene 1 ")) + FString::Chr(0x2014) + TEXT(" final cut"), Font(EFont::Body, 36, 2), FVector2f(Sz.X * 0.5f, Sz.Y * 0.28f + 100.f), WithA(ColGrayLt, A), FVector2f(0.5f, 0.5f));
+			P.Text(FString::Printf(TEXT("Scene %d "), Pl ? Pl->GetSceneNumber() : 1) + FString::Chr(0x2014) + TEXT(" final cut"), Font(EFont::Body, 36, 2), FVector2f(Sz.X * 0.5f, Sz.Y * 0.28f + 100.f), WithA(ColGrayLt, A), FVector2f(0.5f, 0.5f));
 		}
 	}
 
 	if (Pl) PaintFlowCards(P, Sz, Pl, Now);
+
+	// ---- Scene 2 ending: full-screen paper card (fades in over the wrap) ----
+	if (EndingStart > 0.0)
+	{
+		const float Age = (float)(Now - EndingStart);
+		const float A = EaseOut(Age / 0.8f);
+		const FString Dot = FString::Chr(0x00B7);
+		P.Box(0, 0, Sz.X, Sz.Y, WithA(ColBg, A));
+		// faint ruled lines + a margin rule: a sheet from the director's notebook
+		for (float y = 90.f; y < Sz.Y; y += 46.f) P.Box(0, y, Sz.X, 1.f, WithA(ColGrayDk, 0.6f * A));
+		P.Box(Sz.X * 0.08f, 0, 2.f, Sz.Y, WithA(ColAccent, 0.35f * A));
+		const float W = FMath::Min(Sz.X * 0.78f, 1100.f), H = FMath::Min(Sz.Y * 0.7f, 560.f), X = (Sz.X - W) * 0.5f, Y = (Sz.Y - H) * 0.5f;
+		const float Pop = Age < 0.25f ? FMath::Lerp(1.12f, 1.f, EaseOut(Age / 0.25f)) : 1.f;
+		PaperCard(P, X, Y, W, H, A);
+		const float CX = Sz.X * 0.5f;
+		const FSlateFontInfo F1 = Font(EFont::Title, 64, 0), F2 = Font(EFont::Title, 120, 2);
+		const FString L2 = TEXT("DIRECTOR'S CUT");
+		const float Fit2 = 0.8f * FMath::Min(1.f, (W - 80.f) / FMath::Max(1.f, FPainter::Measure(L2, F2).X));  // Measure under-reports the rotated/outlined title
+		P.Text(TEXT("THAT'S A WRAP ON"), F1, FVector2f(CX, Y + H * 0.13f), WithA(ColLine, A), FVector2f(0.5f, 0.f), -2.f, Pop);
+		P.Text(L2, F2, FVector2f(CX, Y + H * 0.40f), WithA(ColAccent, A), FVector2f(0.5f, 0.5f), -3.f, Pop * Fit2);
+		P.Line(FVector2f(X + 60.f, Y + H * 0.58f), FVector2f(X + W - 60.f, Y + H * 0.58f), WithA(ColGrayLt, A), 2.f);
+		const float A2 = A * EaseOut((Age - 0.6f) / 0.6f);
+		P.Text(FString(TEXT("a Pencilius picture  ")) + Dot + TEXT("  Scene 0 ") + Dot + TEXT(" Scene 1 ") + Dot + TEXT(" Scene 2"), Font(EFont::Body, 34, 0), FVector2f(CX, Y + H * 0.64f), WithA(ColLine, A2), FVector2f(0.5f, 0.f));
+		P.Text(TEXT("thanks for watching"), Font(EFont::Body, 30, 0), FVector2f(CX, Y + H * 0.76f), WithA(ColGrayLt, A2), FVector2f(0.5f, 0.f));
+		if (Age > 1.4f && FMath::Fmod(Now, 1.0) < 0.7)
+			P.Text(TEXT("PRESS ENTER TO RETURN TO TITLE"), Font(EFont::Pixel, 16, 0), FVector2f(CX, Y + H - 40.f), WithA(ColAccent, A), FVector2f(0.5f, 0.f));
+	}
 
 	// ---- Impact frame: ink at 85% for one paint, then paper at 60% for the next ----
 	if (ImpactFramesLeft > 0)

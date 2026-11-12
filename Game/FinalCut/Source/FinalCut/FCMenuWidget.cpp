@@ -170,7 +170,7 @@ int32 UFCMenuWidget::NativePaint(const FPaintArgs& Args, const FGeometry& Allott
 	PaperCardM(P, C.X, C.Y, C.Z, C.W);
 	if (bTitle)
 	{
-		P.Text(GameTitle, Font(EFont::Title, FMath::RoundToInt(104 * S), 0), FVector2f(Sz.X * 0.5f, C.Y + 60.f * S), ColLine, FVector2f(0.5f, 0.f), -2.f);
+		P.Text(GameTitle, Font(EFont::Title, FMath::RoundToInt(86 * S), 0), FVector2f(Sz.X * 0.5f, C.Y + 60.f * S), ColLine, FVector2f(0.5f, 0.f), -2.f);
 		P.Box(C.X + 120.f * S, C.Y + 200.f * S, C.Z - 240.f * S, 3.f, ColLine);
 		P.Text(GameSubtitle, Font(EFont::Body, FMath::RoundToInt(36 * S), 0), FVector2f(Sz.X * 0.5f, C.Y + 222.f * S), ColGrayLt, FVector2f(0.5f, 0.f));
 	}

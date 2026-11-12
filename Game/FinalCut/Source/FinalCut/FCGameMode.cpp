@@ -4,6 +4,7 @@
 #include "FCDummyTarget.h"
 #include "FCParryDummy.h"
 #include "FCNekormancerProp.h"
+#include "FCTalchumBoss.h"
 #include "FCStageFrame.h"
 #include "FCStageShow.h"
 #include "FCLevelFlow.h"
@@ -32,6 +33,8 @@ void AFCGameMode::BeginPlay()
 			FActorSpawnParameters FP; FP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 			/* stage frame removed: top border is world-fixed set dressing now */
 		}
+	const bool bMadang = FCLevelFlow::IsMadangMap(this);  // Scene 2 courtyard: no training props, talchum boss
+	if (!bMadang)
 	for (const float Dx : { 400.f, 700.f })
 	{
 		const FVector Start(Base.X + Dx, Base.Y, Base.Z + 300.f);
@@ -43,6 +46,7 @@ void AFCGameMode::BeginPlay()
 	}
 
 	// Training dummy B (parry practice): player X - 350.
+	if (!bMadang)
 	{
 		const FVector Start(Base.X - 350.f, Base.Y, Base.Z + 300.f);
 		FCollisionQueryParams Q; if (P) Q.AddIgnoredActor(P);
@@ -59,7 +63,9 @@ void AFCGameMode::BeginPlay()
 		FHitResult Hit;
 		const float FloorZ = GetWorld()->LineTraceSingleByChannel(Hit, Start, Start - FVector(0, 0, 3000.f), ECC_Visibility, Q) ? Hit.ImpactPoint.Z : Base.Z - 45.f;
 		FActorSpawnParameters SP; SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-		AFCNekormancerProp* Boss = GetWorld()->SpawnActor<AFCNekormancerProp>(FVector(Start.X, Start.Y, FloorZ), FRotator::ZeroRotator, SP);
+		AFCNekormancerProp* Boss = bMadang
+			? static_cast<AFCNekormancerProp*>(GetWorld()->SpawnActor<AFCTalchumBoss>(FVector(Start.X, Start.Y, FloorZ), FRotator::ZeroRotator, SP))
+			: GetWorld()->SpawnActor<AFCNekormancerProp>(FVector(Start.X, Start.Y, FloorZ), FRotator::ZeroRotator, SP);
 		// Backstage rehearsal map: the boss exists (flow code expects one) but is asleep and invisible.
 		if (Boss && FCLevelFlow::IsRehearsalMap(this))
 		{

@@ -29,4 +29,11 @@ namespace FCLevelFlow
 	inline bool IsStageMap(const UObject* WCO) { return CurrentMapName(WCO).Equals(TEXT("Lvl_Spike"), ESearchCase::IgnoreCase); }
 	inline bool RehearsalMapExists() { return FPackageName::DoesPackageExist(RehearsalMapPath()); }
 	inline bool StageMapExists() { return FPackageName::DoesPackageExist(StageMapPath()); }
+
+	// ---- Scene 2: talchum madang courtyard (Malttugi) ----
+	inline const TCHAR* MadangMapPath() { return TEXT("/Game/FinalCut/Maps/Lvl_Madang"); }
+	inline bool IsMadangMap(const UObject* WCO) { return CurrentMapName(WCO).Equals(TEXT("Lvl_Madang"), ESearchCase::IgnoreCase); }
+	inline bool MadangMapExists() { return FPackageName::DoesPackageExist(MadangMapPath()); }
+	/** A boss-arena map (Scene 1 or Scene 2). */
+	inline bool IsArenaMap(const UObject* WCO) { return IsStageMap(WCO) || IsMadangMap(WCO); }
 }

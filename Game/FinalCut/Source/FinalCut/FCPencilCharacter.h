@@ -49,8 +49,28 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Flow") void SkipRehearsal();
 	/** Wake the boss if needed (starting Scene 1) and kill it: WRAP, then Scene Select after 2.5 s. */
 	UFUNCTION(BlueprintCallable, Category = "Flow") void ForceBossDefeat();
-	/** Scene Select choice: 0 = back to rehearsal, 1 = replay Scene 1. Ignored outside SceneSelect. */
+	/** Scene Select choice: 0 = back to rehearsal, 1 = replay Scene 1, 2 = Scene 2 (Lvl_Madang; needs Scene 1 cleared). Ignored outside SceneSelect. */
 	UFUNCTION(BlueprintCallable, Category = "Flow") void ChooseSceneSelect(int32 Choice);
+
+	// ---------------- Scene 2 (talchum, Lvl_Madang) test hooks ----------------
+	/** Boss display name ("NEKORMANCER" / "MALTTUGI"), empty without a boss. */
+	UFUNCTION(BlueprintCallable, Category = "Flow") FString GetBossName() const;
+	/** 0 before the 50% phase change (Malttugi: mask crack), 1 after; -1 without a boss. */
+	UFUNCTION(BlueprintCallable, Category = "Flow") int32 GetBossPhase() const;
+	/** Running jangdan beat counter of a beat-driven boss (beat-in-cycle = index % 4); -1 for the Nekormancer / before the first beat. */
+	UFUNCTION(BlueprintCallable, Category = "Flow") int32 GetBeatIndex() const;
+	/** Scene 2 boss defeated + exit show finished: the "THAT'S A WRAP ON DIRECTOR'S CUT" ending card is up. */
+	UFUNCTION(BlueprintCallable, Category = "Flow") bool IsEndingShown() const { return bEndingShown; }
+	/** Iris + slate (SCENE 2 / TAKE 1 / MALTTUGI) into Lvl_Madang from anywhere (testing; no unlock check). No-op if the map is missing or a transition runs. */
+	UFUNCTION(BlueprintCallable, Category = "Flow") void ChooseScene2();
+	/** Ending card prompt: OpenLevel(Lvl_Rehearsal) with its title screen. Ignored unless the ending is shown. */
+	UFUNCTION(BlueprintCallable, Category = "Flow") void EndingReturnToTitle();
+	/** 1 = Nekormancer arena (Lvl_Spike), 2 = Malttugi madang (Lvl_Madang). */
+	UFUNCTION(BlueprintCallable, Category = "Flow") int32 GetSceneNumber() const { return SceneNum; }
+	UFUNCTION(BlueprintCallable, Category = "Flow") bool IsScene2Cleared() const { return bScene2Cleared; }
+	/** Scene Select offers Scene 2 once Scene 1 was cleared (and Lvl_Madang exists). */
+	bool IsScene2Unlocked() const { return BestTake > 0 && bMadangExists; }
+	int32 GetBestTake2() const { return BestTake2; }
 	/** Death card choice: 0 = retry, 1 = Editing Room then retry. Ignored unless the card is showing. */
 	UFUNCTION(BlueprintCallable, Category = "Flow") void ChooseCut(int32 Choice);
 
@@ -60,7 +80,7 @@ public:
 	bool IsCutChoiceReady() const { return bCutChoiceReady; }
 	int32 GetBestTake() const { return BestTake; }
 	bool IsRehearsalEverDone() const { return bRehearsalEverDone; }
-	bool IsInputBlocked() const { return Flow == EFCFlow::Cut || Flow == EFCFlow::SceneSelect || bShowLock || Menu != EFCMenu::None || bMapTrans || bTransInBlock; }
+	bool IsInputBlocked() const { return Flow == EFCFlow::Cut || Flow == EFCFlow::SceneSelect || bShowLock || Menu != EFCMenu::None || bMapTrans || bTransInBlock || bEndingShown; }
 
 	// ---------------- Map awareness / cinematic map transition (test hooks) ----------------
 	/** "None" / "Out" (iris closing) / "Slate" (clapperboard) / "In" (iris opening). Forwards to the HUD; "Out" if a transition is pending without a HUD. */
@@ -167,7 +187,7 @@ private:
 	void UpdateSprite();
 	bool bAttackAnimPlaying = false;
 	void P1() { if (Flow == EFCFlow::SceneSelect) ChooseSceneSelect(1); else SelectPreset(0); }
-	void P2() { SelectPreset(1); }
+	void P2() { if (Flow == EFCFlow::SceneSelect) ChooseSceneSelect(2); else SelectPreset(1); }
 	void P3() { SelectPreset(2); }
 	void P4() { SelectPreset(3); }
 
@@ -244,7 +264,10 @@ private:
 	void KeyR() { if (Flow == EFCFlow::Cut) ChooseCut(0); }
 	void KeyE() { if (Flow == EFCFlow::Cut) ChooseCut(1); }
 	void Key0() { if (Flow == EFCFlow::SceneSelect) ChooseSceneSelect(0); }
-	void KeyEnter() { if (Menu != EFCMenu::None) { MenuActivate(MenuSel); return; } if (Flow == EFCFlow::Rehearsal && !bEditorOpen) CompleteStep(4); }
+	void KeyEnter() { if (Menu != EFCMenu::None) { MenuActivate(MenuSel); return; } if (bEndingShown) { EndingReturnToTitle(); return; } if (Flow == EFCFlow::Rehearsal && !bEditorOpen) CompleteStep(4); }
+	// Scene 2
+	int32 SceneNum = 1, BestTake2 = 0;
+	bool bScene2Cleared = false, bEndingShown = false, bMadangExists = false;
 	void KeyEscape();
 	void KeyUp() { MenuMove(-1); }
 	void KeyDown() { MenuMove(1); }

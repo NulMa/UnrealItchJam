@@ -80,6 +80,19 @@ FVector ArtBottomCenter(const UFCSpriteComponent* S, const FTexRect* R, int32 N)
 }
 }
 
+UTexture2D* AFCNekormancerProp::LoadKitTex(const FString& Name, const TCHAR* Fallback)
+{
+	if (Name.IsEmpty() || Name.Equals(Fallback, ESearchCase::CaseSensitive)) return FCLoadTex(Fallback);
+	if (UTexture2D* T = LoadObject<UTexture2D>(nullptr, *FString::Printf(TEXT("/Game/AniDoodle/Sprites/%s.%s"), *Name, *Name))) return T;
+	UE_LOG(LogTemp, Warning, TEXT("FC: missing boss texture %s, falling back to %s"), *Name, Fallback);
+	return FCLoadTex(Fallback);
+}
+
+FVector AFCNekormancerProp::HandArtBottomOffset(int32 I) const
+{
+	return I == 0 ? ArtBottomCenter(HandA, RHandA, UE_ARRAY_COUNT(RHandA)) : ArtBottomCenter(HandB, RHandB, UE_ARRAY_COUNT(RHandB));
+}
+
 AFCNekormancerProp::AFCNekormancerProp()
 {
 	PrimaryActorTick.bCanEverTick = true;
@@ -118,11 +131,11 @@ AFCNekormancerProp::AFCNekormancerProp()
 void AFCNekormancerProp::BeginPlay()
 {
 	Super::BeginPlay();
-	Body->SetSprite(FCLoadTex(TEXT("Nekormancer_Body")), 4, 0.f);  // no line boil on the boss (held frame)
-	HandA->SetSprite(FCLoadTex(TEXT("Nekormancer_HandA")), 4, 0.f);
-	HandB->SetSprite(FCLoadTex(TEXT("Nekormancer_handB")), 4, 0.f);
-	BaitA->SetSprite(FCLoadTex(TEXT("Nekormancer_BaitA")), 1, 0.f);
-	BaitB->SetSprite(FCLoadTex(TEXT("Nekormancer_BaitB")), 1, 0.f);
+	Body->SetSprite(LoadKitTex(Kit.Body, TEXT("Nekormancer_Body")), 4, 0.f);  // no line boil on the boss (held frame)
+	HandA->SetSprite(LoadKitTex(Kit.HandA, TEXT("Nekormancer_HandA")), 4, 0.f);
+	HandB->SetSprite(LoadKitTex(Kit.HandB, TEXT("Nekormancer_handB")), 4, 0.f);
+	BaitA->SetSprite(LoadKitTex(Kit.BaitA, TEXT("Nekormancer_BaitA")), 1, 0.f);
+	BaitB->SetSprite(LoadKitTex(Kit.BaitB, TEXT("Nekormancer_BaitB")), 1, 0.f);
 
 	const FVector2D S = Body->GetSizeCm();
 	HandHeight = S.Y * 0.5f - 300.f;  // follow the sunk body
@@ -143,6 +156,13 @@ void AFCNekormancerProp::BeginPlay()
 			L->SetMaterial(0, M);
 			L->SetRenderCustomDepth(true); L->SetCustomDepthStencilValue(1);  // keep the dark line out of the PP blank-paper threshold
 		}
+	if (!Kit.bHasBaits)  // variant without baits on lines (talchum fans): hide them and keep their boxes out of weapon sweeps
+	{
+		for (UFCSpriteComponent* C : { BaitA.Get(), BaitB.Get() }) C->SetVisibility(false);
+		LineA->SetVisibility(false); LineB->SetVisibility(false);
+		for (const TArray<TObjectPtr<UBoxComponent>>* Arr : { &BaitABoxes, &BaitBBoxes })
+			for (UBoxComponent* B : *Arr) B->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	}
 	if (bDormant) SetDormant(true);
 }
 
@@ -159,7 +179,9 @@ namespace
 const FLinearColor AccentCol(1.f, 0.3f, 0.02f, 1.f);
 }
 
-FString AFCNekormancerProp::GetPatternName() const
+FString AFCNekormancerProp::GetPatternName() const { return PatternNameImpl(); }
+
+FString AFCNekormancerProp::PatternNameImpl() const
 {
 	if (Step == EStep::Dead) return TEXT("Dead");
 	if (Step == EStep::Idle) return TEXT("Idle");
@@ -197,10 +219,15 @@ void AFCNekormancerProp::ReceiveFCHit(float Damage, int32 Stage, const FVector& 
 	if (!bPhase2 && BossHP <= MaxHP * 0.5f && BossHP > 0.f)
 	{
 		bPhase2 = true;
-		UE_LOG(LogTemp, Log, TEXT("FC: BOSS PHASE 2"));
-		UFCHUDWidget::NotifyBanner(TEXT("PHASE 2"));
+		OnPhase2();
 	}
 	if (BossHP <= 0.f) Die();
+}
+
+void AFCNekormancerProp::OnPhase2()
+{
+	UE_LOG(LogTemp, Log, TEXT("FC: BOSS PHASE 2"));
+	UFCHUDWidget::NotifyBanner(Kit.PhaseBanner);
 }
 
 void AFCNekormancerProp::CatImpact(const FVector& Pt, const FVector& Dir)
@@ -305,6 +332,7 @@ void AFCNekormancerProp::BeginRecovery()
 void AFCNekormancerProp::ForcePattern(const FString& Name)
 {
 	if (Step == EStep::Dead || bDormant) return;
+	if (ForcePatternImpl(Name)) return;
 	EPat N = EPat::None;
 	if (Name.Equals(TEXT("Reposition"), ESearchCase::IgnoreCase)) N = EPat::Reposition;
 	else if (Name.Equals(TEXT("Swap"), ESearchCase::IgnoreCase)) N = EPat::Swap;
@@ -387,7 +415,7 @@ void AFCNekormancerProp::Die()
 	SetPartTint(FLinearColor::White, true, true);
 	for (TActorIterator<AFCCat> It(GetWorld()); It; ++It) It->Destroy();
 	DeadT = 0.f;
-	if (UTexture2D* T = FCLoadTex(TEXT("Nekormancer_Dead"))) Body->PlayOnce(T, 5, 6.f);
+	if (UTexture2D* T = LoadKitTex(Kit.Dead, TEXT("Nekormancer_Dead"))) Body->PlayOnce(T, 5, 6.f);
 	UE_LOG(LogTemp, Log, TEXT("FC: THAT'S A WRAP! (boss defeated)"));
 	UFCHUDWidget::NotifyWrap();
 	if (AFCPencilCharacter* PP = Cast<AFCPencilCharacter>(UGameplayStatics::GetPlayerPawn(this, 0))) PP->OnBossDefeated();
@@ -422,13 +450,19 @@ void AFCNekormancerProp::ResetBoss()
 	BossHP = MaxHP; bPhase2 = false; TotalDamage = 0.f;
 	Step = EStep::Idle; Pat = EPat::None; LastPat = EPat::None; StepT = 0.f; DashesLeft = 0;
 	HX[0] = -HandSpread; HX[1] = HandSpread; HZ[0] = HZ[1] = HandHeight;
-	if (UTexture2D* T = FCLoadTex(TEXT("Nekormancer_Body"))) Body->SetSprite(T, 4, 0.f);
-	for (UFCSpriteComponent* C : { HandA.Get(), HandB.Get(), BaitA.Get(), BaitB.Get() }) C->SetVisibility(true);
-	LineA->SetVisibility(true); LineB->SetVisibility(true);
+	if (UTexture2D* T = LoadKitTex(Kit.Body, TEXT("Nekormancer_Body"))) Body->SetSprite(T, 4, 0.f);
+	for (UFCSpriteComponent* C : { HandA.Get(), HandB.Get() }) C->SetVisibility(true);
+	if (Kit.bHasBaits)
+	{
+		for (UFCSpriteComponent* C : { BaitA.Get(), BaitB.Get() }) C->SetVisibility(true);
+		LineA->SetVisibility(true); LineB->SetVisibility(true);
+	}
 	DeadT = -1.f; Body->SetVisibility(true);
 	bBowActive = false; BowDip = 0.f;  // [StageShow]
 	for (UFCSpriteComponent* C : { HandA.Get(), HandB.Get(), BaitA.Get(), BaitB.Get() }) C->SetScaleMul(FVector2D(1.0, 1.0));
 	SetPartTint(FLinearColor::White, true, true);
+	HandBobMul[0] = HandBobMul[1] = 1.f;
+	OnResetBoss();
 }
 
 void AFCNekormancerProp::Tick(float DeltaTime)
@@ -468,8 +502,8 @@ void AFCNekormancerProp::Tick(float DeltaTime)
 	for (UFCSpriteComponent* C : { Body.Get(), HandA.Get(), HandB.Get(), BaitA.Get(), BaitB.Get() }) C->SetFlash(FlashV);
 
 	// Hands bob; baits hang from the bottom-centre of the hand ART on lines.
-	const float BobA = FMath::Sin(Time * BobSpeed) * BobAmp;
-	const float BobB = FMath::Sin(Time * BobSpeed + 1.7f) * BobAmp;
+	const float BobA = FMath::Sin(Time * BobSpeed) * BobAmp * HandBobMul[0];
+	const float BobB = FMath::Sin(Time * BobSpeed + 1.7f) * BobAmp * HandBobMul[1];
 	HandA->SetAnchor(FVector(Side * HX[0], 60.f, HZ[0] + BobA - BowDip));  // BowDip: [StageShow]
 	HandB->SetAnchor(FVector(Side * HX[1], 60.f, HZ[1] + BobB - BowDip));
 	FVector OA = ArtBottomCenter(HandA, RHandA, UE_ARRAY_COUNT(RHandA)); OA.X *= Side;

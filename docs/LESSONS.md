@@ -27,3 +27,8 @@
 ## 패키징: 문자열 경로로 불러오는 에셋은 쿡에서 빠진다 (11/13)
 - bCookMapsOnly + MapsToCook만 쓰면, 코드가 LoadObject("/Game/...")로 문자열 경로로 불러오는 폰트·사운드·스프라이트는 맵이 참조하지 않아 쿡되지 않는다. 에디터 PIE에서는 멀쩡하고 Shipping에서만 기본 폰트(Roboto)·무음으로 나온다.
 - 해결: DefaultGame.ini `+DirectoriesToAlwaysCook=(Path="/Game/...")`. 새 폴더를 문자열로 불러오면 여기 추가할 것. 패키지 스모크는 화면 캡처로 폰트까지 확인.
+
+## 자동 테스트: 에디터가 백그라운드면 PIE가 약 3fps (11/13)
+- 에디터가 포커스를 잃으면 PIE가 약 3fps로 돈다. 보스는 Dt를 1/30으로 클램프하므로 게임 시간이 실제의 약 1/10로 흐른다(박자·패턴이 "멈춘" 것처럼 보임). 실제 버그로 오인하지 말 것.
+- DefaultEditorPerProjectUserSettings.ini의 bThrottleCPUWhenNotForeground=False는 효과가 확인되지 않았고, 파이썬에서도 이 속성이 노출되지 않는다. 타이밍 검증은 로그 이벤트(예: "fan sweep hit player")로 하거나 시간 여유를 10배로 둔다.
+- 에디터 창 캡처는 PrintWindow(해당 hwnd)만 쓴다. 전체 화면 캡처나 SendKeys는 사용자의 다른 앱(메신저 등)을 찍거나 거기에 입력할 수 있다.

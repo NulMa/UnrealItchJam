@@ -17,6 +17,7 @@
 #include "GameFramework/PlayerController.h"
 #include "InputCoreTypes.h"
 #include "Misc/App.h"
+#include "Misc/PackageName.h"
 
 namespace
 {
@@ -207,7 +208,10 @@ void AFCStageShow::FinishEntrance(bool bSkipped)
 	if (!bEntranceSeen) { bEntranceSeen = true; SaveSeen(); }
 	State = EFCShowState::Fight; T = 0.f;
 	StopRoll();
-	SetMusic(TEXT("bgm_fight"), 0.34f);
+	// Fight music from the boss kit (Malttugi: bgm_madang); a missing track falls back silently to bgm_fight.
+	FString Fight = BossRef.IsValid() ? BossRef->Kit.FightMusic : FString(TEXT("bgm_fight"));
+	if (Fight.IsEmpty() || !FPackageName::DoesPackageExist(FString(TEXT("/Game/FinalCut/Audio/")) + Fight)) Fight = TEXT("bgm_fight");
+	SetMusic(*Fight, 0.34f);
 	UE_LOG(LogTemp, Log, TEXT("FCStageShow: fight begins%s"), bSkipped ? TEXT(" (skipped)") : TEXT(""));
 }
 
@@ -242,7 +246,8 @@ void AFCStageShow::TickEntrance(float Dt)
 			StopRoll();
 			FFCSound::PlayOne2D(this, TEXT("sfx_cymbal"), 0.9f, 1.f);
 			FFCSound::PlayOne2D(this, TEXT("sfx_sparkle"), 0.5f, 1.f);
-			UFCHUDWidget::NotifyTitleCard(TEXT("NEKORMANCER"), TEXT("the Cat Conjurer"), TitleScaleIn, TitleHold);
+			if (BossRef.IsValid()) UFCHUDWidget::NotifyTitleCard(BossRef->Kit.DisplayName, BossRef->Kit.Subtitle, TitleScaleIn, TitleHold);
+			else UFCHUDWidget::NotifyTitleCard(TEXT("NEKORMANCER"), TEXT("the Cat Conjurer"), TitleScaleIn, TitleHold);
 			bTitleActive = true;
 			if (AFCPencilCharacter* P = Pencil()) P->AddCameraShake(14.f, 0.3f);
 		}

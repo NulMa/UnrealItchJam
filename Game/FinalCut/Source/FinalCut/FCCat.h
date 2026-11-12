@@ -47,4 +47,8 @@ private:
 	UPROPERTY() TObjectPtr<UTexture2D> TexA;
 	UPROPERTY() TObjectPtr<UTexture2D> TexB;
 	void FaceDir(const FVector& D);
+	/** Boss kit with a non-cat projectile (talchum mask shard): whole-frame sprite, spins in flight. */
+	void ApplyKitSkin(const AFCNekormancerProp* InBoss);
+	bool bSpin = false;
+	float SpinDeg = 0.f;
 };

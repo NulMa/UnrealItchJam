@@ -51,7 +51,22 @@ void AFCCat::Init(AFCNekormancerProp* InBoss, const FVector& InSpawn, const FVec
 	Dir = FVector(InBait.X - InSpawn.X, 0.f, InBait.Z - InSpawn.Z).GetSafeNormal();
 	if (Dir.IsNearlyZero()) Dir = FVector(1, 0, 0);
 	SetActorLocation(InSpawn);
+	if (InBoss && !InBoss->Kit.bCatProjectile) ApplyKitSkin(InBoss);
 	if (Sprite) FaceDir(Dir);
+}
+
+void AFCCat::ApplyKitSkin(const AFCNekormancerProp* InBoss)
+{
+	if (!InBoss || !Sprite) return;
+	UTexture2D* A = AFCNekormancerProp::LoadKitTex(InBoss->Kit.ProjectileA, TEXT("Nekormancer_mariocatA"));
+	const bool bOwnArt = A && A->GetName().Equals(InBoss->Kit.ProjectileA);
+	if (!bOwnArt) return;  // fell back to the cat sheet: keep the cat look (rects, facing) exactly as BeginPlay set it
+	TexA = A;
+	TexB = InBoss->Kit.ProjectileB.IsEmpty() ? nullptr : AFCNekormancerProp::LoadKitTex(InBoss->Kit.ProjectileB, TEXT("Nekormancer_mariocatB"));
+	if (TexB && !TexB->GetName().Equals(InBoss->Kit.ProjectileB)) TexB = nullptr;
+	Sprite->SetSprite(TexA, 4, 0.f);
+	Sprite->SetContentRect(0, 0, 0, 0);  // whole frame, centred: spins about its middle
+	bSpin = true;
 }
 
 void AFCCat::InitFriendly(const FVector& InSpawn, const FVector& InTarget, float InDamage, int32 InStage)
@@ -81,6 +96,11 @@ void AFCCat::Tick(float DeltaTime)
 	DeltaTime = FMath::Clamp(FMath::IsFinite(DeltaTime) ? DeltaTime : 0.f, 0.f, 1.f / 30.f);
 	if (bSwatted) return;
 	Age += DeltaTime; StateT += DeltaTime;
+	if (bSpin)
+	{
+		SpinDeg = FMath::Fmod(SpinDeg + DeltaTime * (State == EState::Telegraph ? 260.f : 900.f) * (Dir.X >= 0.f ? -1.f : 1.f), 360.f);
+		Sprite->SetTiltDeg(SpinDeg);
+	}
 	AFCPencilCharacter* P = Cast<AFCPencilCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
 	if (bFriendly)
 	{
@@ -150,7 +170,7 @@ void AFCCat::Tick(float DeltaTime)
 					Vel = FVector(Target.X - Next.X, 0.f, Target.Z - Next.Z).GetSafeNormal() * ReflectSpeed;
 					if (Vel.IsNearlyZero()) Vel = -Dir * ReflectSpeed;
 					FaceDir(Vel);
-					if (TexB) { Sprite->SetSprite(TexB, 4, 0.f); Sprite->SetContentRect(164, 200, 240, 248); }
+					if (TexB) { Sprite->SetSprite(TexB, 4, 0.f); if (!bSpin) Sprite->SetContentRect(164, 200, 240, 248); }
 					Sprite->SetTint(FLinearColor(0.6f, 1.f, 1.f, 1.f));
 					UE_LOG(LogTemp, Log, TEXT("FC: CAT PARRIED"));
 					return;

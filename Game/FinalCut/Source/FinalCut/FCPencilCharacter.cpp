@@ -104,7 +104,11 @@ void AFCPencilCharacter::BeginPlay()
 		const bool bNoTitle = UGameplayStatics::HasOption(Opts, FCLevelFlow::OptNoTitle());
 		// Stage map entered from the rehearsal map (or a finished rehearsal while the rehearsal map exists): no title, no tutorial.
 		// Lvl_Spike opened directly with nothing else to go on keeps the old combined behaviour (title + rehearsal here).
-		if (FCLevelFlow::IsStageMap(this) && (bFromReh || (bRehearsalEverDone && FCLevelFlow::RehearsalMapExists())))
+		bMadangExists = FCLevelFlow::MadangMapExists();
+		const bool bMadang = FCLevelFlow::IsMadangMap(this);
+		if (bMadang) SceneNum = 2;
+		// Scene 2 courtyard: always straight into the arena (same as Lvl_Spike reached from the rehearsal).
+		if (bMadang || (FCLevelFlow::IsStageMap(this) && (bFromReh || (bRehearsalEverDone && FCLevelFlow::RehearsalMapExists()))))
 		{
 			Menu = EFCMenu::None;
 			Flow = EFCFlow::Scene1;          // blocks rehearsal logic until EnterScene1 runs on the first tick (boss/stage show exist by then)
@@ -275,7 +279,7 @@ void AFCPencilCharacter::EnterScene1()
 	SetRehearsalPropsActive(false);
 	if (Boss.IsValid()) { Boss->ResetBoss(); if (!AFCStageShow::TryBeginEntrance(GetWorld())) Boss->SetDormant(false); }  // [StageShow] entrance wakes the boss
 	UFCHUDWidget::NotifyTake(TakeNumber);
-	UE_LOG(LogTemp, Log, TEXT("FC: Scene 1 - Take %d"), TakeNumber);
+	UE_LOG(LogTemp, Log, TEXT("FC: Scene %d - Take %d"), SceneNum, TakeNumber);
 }
 
 // ------------------------------------------------------------------ take / scene flow
@@ -289,7 +293,7 @@ FString AFCPencilCharacter::GetFlowState() const
 	switch (Flow)
 	{
 	case EFCFlow::Rehearsal: return FString::Printf(TEXT("Rehearsal_%c"), (TCHAR)(TEXT('a') + FMath::Clamp(RStep, 0, 5)));
-	case EFCFlow::Scene1: return TEXT("Scene1");
+	case EFCFlow::Scene1: return SceneNum == 2 ? TEXT("Scene2") : TEXT("Scene1");
 	case EFCFlow::Cut: return TEXT("Cut");
 	case EFCFlow::Wrap: return TEXT("Wrap");
 	default: return TEXT("SceneSelect");
@@ -422,12 +426,55 @@ void AFCPencilCharacter::ChooseSceneSelect(int32 Choice)
 	if (Flow != EFCFlow::SceneSelect) return;
 	if (Choice == 0)
 	{
-		if (FCLevelFlow::IsStageMap(this) && FCLevelFlow::RehearsalMapExists() && !bMapTrans)
+		if (FCLevelFlow::IsArenaMap(this) && FCLevelFlow::RehearsalMapExists() && !bMapTrans)
 			BeginMapTransition(FCLevelFlow::RehearsalMapPath(), FString::Printf(TEXT("%s=1"), FCLevelFlow::OptNoTitle()), TEXT("SCENE 0"), TEXT("REHEARSAL"));
 		else ResetToRehearsal();
 	}
-	else if (Choice == 1) { TakeNumber = 1; EnterScene1(); }
+	else if (Choice == 1)
+	{
+		if (SceneNum == 2 && FCLevelFlow::StageMapExists() && !bMapTrans)  // (Scene Select is not reached in Lvl_Madang today; kept consistent)
+			BeginMapTransition(FCLevelFlow::StageMapPath(), FString::Printf(TEXT("%s=1"), FCLevelFlow::OptFromRehearsal()), TEXT("SCENE 1"), TEXT("TAKE 1"));
+		else { TakeNumber = 1; EnterScene1(); }
+	}
+	else if (Choice == 2)
+	{
+		if (IsScene2Unlocked()) ChooseScene2();
+		else UE_LOG(LogTemp, Log, TEXT("FC: Scene 2 locked (clear Scene 1 first, map %s)"), bMadangExists ? TEXT("present") : TEXT("missing"));
+	}
 }
+
+void AFCPencilCharacter::ChooseScene2()
+{
+	if (bMapTrans) return;
+	if (!FCLevelFlow::MadangMapExists()) { UE_LOG(LogTemp, Warning, TEXT("FC: ChooseScene2: %s missing"), FCLevelFlow::MadangMapPath()); return; }
+	if (bEditorOpen) { bRetryAfterEditor = false; CloseWeaponEditor(); }
+	if (bMenuPaused) { bMenuPaused = false; UGameplayStatics::SetGamePaused(this, false); }
+	if (Menu != EFCMenu::None) SetMenu(EFCMenu::None);
+	TakeNumber = 1;
+	BeginMapTransition(FCLevelFlow::MadangMapPath(), FString::Printf(TEXT("%s=1"), FCLevelFlow::OptNoTitle()), TEXT("SCENE 2"), FString::Printf(TEXT("TAKE %d"), TakeNumber));
+}
+
+void AFCPencilCharacter::EndingReturnToTitle()
+{
+	if (!bEndingShown || bMapTrans) return;
+	SaveProgress();
+	UGameplayStatics::SetGlobalTimeDilation(this, 1.f);
+	if (FCLevelFlow::RehearsalMapExists())
+	{
+		bMapTrans = true;  // input stays blocked until the level is gone
+		UGameplayStatics::OpenLevel(this, FName(FCLevelFlow::RehearsalMapPath()), true);  // no options: the rehearsal map shows its title screen
+		return;
+	}
+	// No rehearsal map (dev setup): fall back to the in-map rehearsal + title.
+	bEndingShown = false;
+	UFCHUDWidget::NotifyEndingCard(false);
+	ResetToRehearsal();
+	SetMenu(EFCMenu::Title);
+}
+
+FString AFCPencilCharacter::GetBossName() const { return Boss.IsValid() ? Boss->Kit.DisplayName : FString(); }
+int32 AFCPencilCharacter::GetBossPhase() const { return Boss.IsValid() ? (Boss->IsPhase2() ? 1 : 0) : -1; }
+int32 AFCPencilCharacter::GetBeatIndex() const { return Boss.IsValid() ? Boss->GetBeatIndex() : -1; }
 
 void AFCPencilCharacter::ChooseCut(int32 Choice)
 {
@@ -446,6 +493,7 @@ void AFCPencilCharacter::ForceBossDefeat()
 	if (Flow == EFCFlow::Rehearsal) { SkipRehearsal(); StartScene1(); }
 	if (Flow != EFCFlow::Scene1) return;
 	FindBoss();
+	if (bDirectArenaPending && Boss.IsValid()) { bDirectArenaPending = false; EnterScene1(); }  // first frame of an arena map: enter now so EnterScene1 cannot revive the boss afterwards
 	if (Boss.IsValid()) { Boss->SetDormant(false); Boss->ReceiveFCHit(Boss->MaxHP * 2.f, 2, FVector(1.f, 0.f, 0.f)); }
 }
 
@@ -454,6 +502,14 @@ void AFCPencilCharacter::OnBossDefeated()
 	if (Flow != EFCFlow::Scene1) return;
 	AFCStageShow::TryBeginExit(GetWorld());  // [StageShow] bow / curtain / applause; holds WRAP -> SceneSelect (see TickFlow)
 	Flow = EFCFlow::Wrap; WrapT = 0.f;
+	if (SceneNum == 2)  // Scene 2 (Malttugi): no core drop; the ending card follows the exit show (TickFlow)
+	{
+		if (BestTake2 <= 0 || TakeNumber < BestTake2) BestTake2 = TakeNumber;
+		bScene2Cleared = true;
+		SaveProgress();
+		UE_LOG(LogTemp, Log, TEXT("FC: Scene 2 cleared on take %d (best %d)"), TakeNumber, BestTake2);
+		return;
+	}
 	if (BestTake <= 0 || TakeNumber < BestTake) BestTake = TakeNumber;
 	SaveProgress();
 	if (!bHasNekoCore && Boss.IsValid())
@@ -474,6 +530,7 @@ void AFCPencilCharacter::LoadProgress()
 		if (UFCProgressSave* S = Cast<UFCProgressSave>(UGameplayStatics::LoadGameFromSlot(UFCProgressSave::SlotName(), 0)))
 		{
 			BestTake = S->BestTakeScene1; bRehearsalEverDone = S->bRehearsalDone; bHasNekoCore = S->bHasNekoCore;
+			BestTake2 = S->BestTakeScene2; bScene2Cleared = S->bScene2Cleared;
 			if (Weapon && S->WeaponArt.Num() > 0)
 			{
 				PresetIdx = FMath::Max(0, S->WeaponPresetIdx);
@@ -489,6 +546,7 @@ void AFCPencilCharacter::SaveProgress()
 	if (UFCProgressSave* S = Cast<UFCProgressSave>(UGameplayStatics::CreateSaveGameObject(UFCProgressSave::StaticClass())))
 	{
 		S->BestTakeScene1 = BestTake; S->bRehearsalDone = bRehearsalEverDone; S->bHasNekoCore = bHasNekoCore;
+		S->BestTakeScene2 = BestTake2; S->bScene2Cleared = bScene2Cleared;
 		if (Weapon && Weapon->Art.Num() > 0) { S->WeaponArt = Weapon->Art; S->WeaponName = Weapon->PresetName; S->WeaponPresetIdx = PresetIdx; }
 		UGameplayStatics::SaveGameToSlot(S, UFCProgressSave::SlotName(), 0);
 	}
@@ -522,7 +580,7 @@ void AFCPencilCharacter::BeginMapTransition(const FString& MapPath, const FStrin
 	if (Swing) Swing->LeftReleased();
 	SaveProgress();
 	EnsureHUD();
-	UFCHUDWidget::NotifyTransitionOut(SceneLine, TakeLine, MapPath == FCLevelFlow::StageMapPath() ? TEXT("NEKORMANCER") : TEXT("BACKSTAGE"));
+	UFCHUDWidget::NotifyTransitionOut(SceneLine, TakeLine, MapPath == FCLevelFlow::StageMapPath() ? TEXT("NEKORMANCER") : MapPath == FCLevelFlow::MadangMapPath() ? TEXT("MALTTUGI") : TEXT("BACKSTAGE"));
 	UE_LOG(LogTemp, Log, TEXT("FC: map transition -> %s?%s"), *MapPath, *Options);
 }
 
@@ -602,7 +660,18 @@ void AFCPencilCharacter::TickFlow(float RealDt)
 	{
 		WrapT += RealDt;
 		if (WrapT >= 2.5f && !AFCStageShow::IsExitBusy()) {  // [StageShow] wait for the exit show
-			CollectNekoCorePickups(); Flow = EFCFlow::SceneSelect; UE_LOG(LogTemp, Log, TEXT("FC: scene select")); }
+			if (SceneNum == 2)
+			{
+				if (!bEndingShown)  // Scene 2 is the last scene: ending card instead of Scene Select (Flow stays Wrap)
+				{
+					bEndingShown = true;
+					bLeftHeld = bRightHeld = bJumpHeld = false;
+					if (Swing) Swing->LeftReleased();
+					UFCHUDWidget::NotifyEndingCard();
+					UE_LOG(LogTemp, Log, TEXT("FC: ending card (that's a wrap on Director's Cut)"));
+				}
+			}
+			else { CollectNekoCorePickups(); Flow = EFCFlow::SceneSelect; UE_LOG(LogTemp, Log, TEXT("FC: scene select")); } }
 	}
 }
 
@@ -626,9 +695,9 @@ void AFCPencilCharacter::DrawHUD()
 	if (!GEngine || !GFCDebugText) return;
 	FString Hearts;
 	for (int32 i = 0; i < MaxPlayerHP; ++i) Hearts += i < PlayerHP ? TEXT("#") : TEXT("-");
-	GEngine->AddOnScreenDebugMessage(1001, 0.f, FColor::White, FString::Printf(TEXT("Scene 1 - Take %d      HP %d/%d [%s]"), TakeNumber, PlayerHP, MaxPlayerHP, *Hearts), true, FVector2D(1.6f, 1.6f));
+	GEngine->AddOnScreenDebugMessage(1001, 0.f, FColor::White, FString::Printf(TEXT("Scene %d - Take %d      HP %d/%d [%s]"), SceneNum, TakeNumber, PlayerHP, MaxPlayerHP, *Hearts), true, FVector2D(1.6f, 1.6f));
 	if (Boss.IsValid())
-		GEngine->AddOnScreenDebugMessage(1005, 0.f, FColor::Orange, FString::Printf(TEXT("NEKORMANCER %.0f/%.0f   %s"), Boss->GetBossHP(), Boss->MaxHP, *Boss->GetPatternName()), true, FVector2D(1.4f, 1.4f));
+		GEngine->AddOnScreenDebugMessage(1005, 0.f, FColor::Orange, FString::Printf(TEXT("%s %.0f/%.0f   %s   beat %d"), *Boss->Kit.DisplayName, Boss->GetBossHP(), Boss->MaxHP, *Boss->GetPatternName(), Boss->GetBeatIndex()), true, FVector2D(1.4f, 1.4f));
 }
 
 void AFCPencilCharacter::AddCameraShake(float AmpCm, float Duration)
@@ -971,7 +1040,7 @@ void AFCPencilCharacter::PressStart()
 
 void AFCPencilCharacter::TogglePause()
 {
-	if (IsOnTitle() || bEditorOpen || bMapTrans) return;  // no pause mid-transition (the pawn would stop ticking and never open the level)
+	if (IsOnTitle() || bEditorOpen || bMapTrans || bEndingShown) return;  // no pause mid-transition / on the ending card (the pawn would stop ticking and never open the level)
 	if (Menu == EFCMenu::None)
 	{
 		bLeftHeld = bRightHeld = bJumpHeld = false;
