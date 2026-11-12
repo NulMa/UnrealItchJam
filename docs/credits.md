@@ -11,6 +11,8 @@
 ## 에셋
 | 에셋 | 출처 | 라이선스 | 사용처 |
 |---|---|---|---|
+| Impact Sounds, Interface Sounds | Kenney (kenney.nl) | CC0 | 타격·패링·피격·착지·UI 효과음 |
+| 휘두름 효과음(whoosh_0~2) | 자체 합성(ffmpeg 노이즈) | 자체 제작 | 스윙 |
 | UE TopDown 템플릿, Level Prototyping, Mannequin | Epic Games | UE EULA | 프로토타입(교체 예정) |
 
 ## 잼 전 제작물 신고
