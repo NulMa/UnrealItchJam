@@ -32,6 +32,7 @@ struct FFCBossKit
 	FString Subtitle = TEXT("the Cat Conjurer");
 	FString FightMusic = TEXT("bgm_fight");
 	FString PhaseBanner = TEXT("PHASE 2");
+	FLinearColor BodyFill = FLinearColor(0.045f, 0.035f, 0.035f, 1.f);  // silhouette plate colour behind the body line art
 };
 
 /** Look/scale check for the boss: body, two hands with baits on lines. No AI. Takes hits like the dummy. */

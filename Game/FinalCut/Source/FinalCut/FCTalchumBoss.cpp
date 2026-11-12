@@ -25,6 +25,7 @@ AFCTalchumBoss::AFCTalchumBoss()
 	bAltRects = true;
 	HandSpread = 380.f;  // fan-hand art sits at the outer edge of its 256 px frame: pull the anchors in so both fans stay on screen
 	Kit.Body = TEXT("Malttugi_Body");
+	Kit.BodyFill = FLinearColor(0.21f, 0.035f, 0.025f, 1.f);  // deep red: the malttugi mask/costume reads red against the grey set
 	Kit.BodyPhase2 = TEXT("Malttugi_BodyCrack");
 	Kit.HandA = TEXT("Malttugi_HandA");
 	Kit.HandB = TEXT("Malttugi_HandB");

@@ -152,7 +152,8 @@ void AFCNekormancerProp::BeginPlay()
 	Body->SetInkColor(UFCSpriteComponent::DepthInk(-300.f));
 	for (UFCSpriteComponent* C : { HandA.Get(), HandB.Get(), BaitA.Get(), BaitB.Get() }) C->SetInkColor(UFCSpriteComponent::DepthInk(0.f));
 	// Solid silhouette plates (flood-filled line art) so the boss reads as a figure, not just lines.
-	for (UFCSpriteComponent* C : { Body.Get(), HandA.Get(), HandB.Get(), BaitA.Get(), BaitB.Get() }) C->EnableFill(FLinearColor(0.045f, 0.035f, 0.035f, 1.f));
+	for (UFCSpriteComponent* C : { HandA.Get(), HandB.Get(), BaitA.Get(), BaitB.Get() }) C->EnableFill(FLinearColor(0.045f, 0.035f, 0.035f, 1.f));
+	Body->EnableFill(Kit.BodyFill);
 	if (UMaterialInterface* Solid = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/FinalCut/Materials/M_SolidUnlit.M_SolidUnlit")))
 		for (UStaticMeshComponent* L : { LineA.Get(), LineB.Get() })
 		{
