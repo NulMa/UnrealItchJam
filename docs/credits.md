@@ -40,3 +40,6 @@
 | sfx_boing.wav | BOING! | OpenGameArt contributor | https://opengameart.org/content/boing | CC0 |
 | sfx_curtain.wav | Swishes Sound Pack (swish-9, 0.5x + lowpass) | qubodup | https://opengameart.org/content/swishes-sound-pack | CC0 |
 | sfx_impact_heavy.wav | Muffled Distant Explosion | Nenad Simic (submitted by Cokabear) | https://opengameart.org/content/muffled-distant-explosion | CC0 |
+| kor_janggu_deong.wav, kor_janggu_kung.wav, kor_janggu_ta.wav, kor_kkwaenggwari.wav, kor_buk.wav, kor_jing.wav | Korean percussion SFX (janggu, kkwaenggwari, buk, jing) | synthesized in-house, procedural (Game/FinalCut/Tools/gen_kor_audio.py), no third-party samples | n/a | original / ours |
+| bgm_madang.wav | Madang gutgeori BGM loop (12/8, 80 BPM, 8 cycles) | synthesized in-house, procedural (Game/FinalCut/Tools/gen_kor_audio.py), no third-party samples | n/a | original / ours |
+| Malttugi_*.png (AniDoodle + Fills) | Stage-2 boss Malttugi placeholder sprites | generated in-house, procedural (Game/FinalCut/Tools/gen_malttugi_art.py) | n/a | original / ours |
