@@ -8,6 +8,11 @@ PROPS = {
  "tophat": STYLE + "a magician's black top hat with a single playing card tucked into the hat band",
  "trunk": STYLE + "an old steamer trunk magician's prop trunk with leather straps and metal corners, lid slightly open",
  "lantern": STYLE + "a Korean traditional paper lantern (cheongsachorong) hanging from a short wooden pole",
+ # 11/13: replace the code-drawn madang cards (no-self-made-art rule)
+ "choga": STYLE + "a Korean traditional thatched-roof farmhouse (choga-jip), rounded rice-straw thatch roof tied with straw rope, white clay walls, wooden posts, wooden lattice doors, Joseon dynasty village house, no text",
+ "choga_v2": STYLE + "a long rectangular one-storey Korean thatched cottage (choga), side view, rectangular floor plan three bays wide, low hipped roof of thick rounded rice straw with a crisscross straw rope net, white mud walls between dark wooden posts, raised stone base, wooden paper doors, NOT round, no text",
+ "obangsaek_flags": STYLE + "a long horizontal rope strung with a row of small triangular pennant flags in five traditional Korean colours (blue, red, yellow, white, black), festival bunting, no text, no letters",
+ "chorong": STYLE + "a Korean cheongsachorong lantern: a hexagonal silk lantern with a blue top half and red bottom half, wooden frame, hanging from a short bent wooden carrying pole, no text",
 }
 def key():
     for l in open(os.path.join(ROOT, ".env"), encoding="utf-8"):
@@ -44,6 +49,7 @@ def main():
                 for fmt, url in t["model_urls"].items():
                     if fmt in ("glb", "fbx"):
                         urllib.request.urlretrieve(url, os.path.join(d, f"{n}.{fmt}"))
+                if t.get("thumbnail_url"): urllib.request.urlretrieve(t["thumbnail_url"], os.path.join(d, f"{n}_thumb.png"))
                 print(n, "downloaded, credits", t.get("consumed_credits"), "secs", int(time.time() - t0)); del pending[n]
     print("balance after", call("GET", "/openapi/v1/balance")["balance"])
 main()

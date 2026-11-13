@@ -220,6 +220,19 @@ elif THEME == 'madang':
         n, sc = [('grass_large', 6), ('rock_tallA', 2.0), ('plant_bushLarge', 6), ('grass_large', 7), ('rock_largeC', 4)][i % 5]
         y = random.uniform(1500, 1700)
         put(n, x + random.uniform(-150, 150), y, 0, sc, FG, 'L0', flat=0.6, top=360 - 0.0975 * (4000 - y) - 15)
+    # 11/13: the code-drawn cards (thatched houses, obangsaek bunting, cheongsachorong) -> Meshy 3D props (no-self-made-art).
+    # Appended after every random draw above so the reviewed layout stays identical (seeded).
+    drop_cards(['MI_Card_Thatch', 'MI_Card_Bunting', 'MI_Card_Lantern'])
+    CHOGA = toon('MI_Toon_Choga', (0.92, 0.80, 0.58))
+    for x, sc in ((-1550, 1.2), (1200, 1.3), (3000, 1.2)):                   # thatched cottages just behind the fence, in front of the trees
+        put('meshy:choga_v2', x, -1850, 0, sc, CHOGA, 'L2', flat=0.45)
+    OBANG = [toon('MI_Toon_Obang' + n, c) for n, c in (('Blue', (0.30, 0.45, 0.85)), ('Red', (0.88, 0.30, 0.26)),
+             ('Yellow', (0.96, 0.82, 0.32)), ('White', (0.96, 0.94, 0.88)), ('Black', (0.20, 0.18, 0.17)))]
+    for i, x in enumerate(range(-2400, 4800, 1500)):                         # five-colour pennant strings across the yard
+        put('meshy:obangsaek_flags', x, -1000 - 80 * (i % 2), 700 + 90 * (i % 2), 1.6, OBANG[i % 5], 'L2', flat=1.0, sx=3.6)
+    LBLUE = toon('MI_Toon_ChorongBlue', (0.32, 0.45, 0.82)); LRED = toon('MI_Toon_ChorongRed', (0.88, 0.32, 0.30))
+    for i, x in enumerate((-1300, -200, 2500, 3700)):                        # cheongsachorong, kept out of the boss lane
+        put('meshy:chorong', x, -950, 480 + random.uniform(-30, 30), 2.2, LRED if i % 2 else LBLUE, 'L2', flat=0.6)
 
 unreal.get_editor_subsystem(unreal.LevelEditorSubsystem).save_current_level()
 'dressed places ' + THEME

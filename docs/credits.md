@@ -94,3 +94,5 @@ Meshy text-to-image(nano-banana / nano-banana-2-lite) 하회탈 시안 10장: Ra
 - Kenney Furniture Kit / Nature Kit (CC0): 사무실 벽·창·문·가구, 마당의 소나무·나무·바위·울타리·풀 → /Game/FinalCut/Props/Places/Kenney
 - Poly Haven (CC0): wall_clock, industrial_wall_lamp, standing_chalkboard_01, worn_metal_rack, chinese_tea_table, chinese_stool, wooden_lantern_01 → /Game/FinalCut/Props/Places/PolyHaven
 - Meshy (AI 생성): clapperboard, directors_chair, costume_rack, vanity_mirror, theatre_seat_row, footlight_row, music_stand, balcony_rail, buk_drum, hanok_gate, jangseung_v2, straw_mat_roll → /Game/FinalCut/Props/Places/Meshy
+
+- 11/13 추가 Meshy (text-to-3D preview, 80 크레딧 710→630): choga(원형 초가 — 한국 초가와 달라 미사용), choga_v2(직사각형 초가, 사용), obangsaek_flags(삼각 깃발 줄, 오방색은 줄마다 다른 툰 색으로), chorong(청사초롱, 청·홍 툰 색 교대) → /Game/FinalCut/Props/Places/Meshy. 코드로 그린 마당 카드(초가·오방색 줄·청사초롱) 대체.

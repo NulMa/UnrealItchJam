@@ -14,7 +14,8 @@ NAT = ['tree_pineRoundA', 'tree_pineRoundC', 'tree_pineTallA', 'tree_pineDefault
        'fence_planks', 'fence_simple', 'log_stack', 'log', 'grass_large', 'plant_bushLarge', 'plant_bush',
        'flower_redA', 'stone_largeA', 'campfire_logs']
 MESHY = ['clapperboard', 'directors_chair', 'costume_rack', 'vanity_mirror', 'theatre_seat_row', 'balcony_rail',
-         'footlight_row', 'music_stand', 'buk_drum', 'hanok_gate', 'jangseung_v2', 'straw_mat_roll']
+         'footlight_row', 'music_stand', 'buk_drum', 'hanok_gate', 'jangseung_v2', 'straw_mat_roll',
+         'choga_v2', 'obangsaek_flags', 'chorong']   # 11/13: replace code-drawn madang cards
 jobs = [(K + 'furniture-kit/x/Models/FBX format/%s.fbx' % n, '/Game/FinalCut/Props/Places/Kenney', 'SM_k_' + n) for n in FUR]
 jobs += [(K + 'nature-kit/x/Models/FBX format/%s.fbx' % n, '/Game/FinalCut/Props/Places/Kenney', 'SM_k_' + n) for n in NAT]
 jobs += [(r'C:/Dev/UnrealItchJam/RawAssets/Meshy/%s/SM_meshy_%s.fbx' % (n, n), '/Game/FinalCut/Props/Places/Meshy', 'SM_meshy_' + n) for n in MESHY]
