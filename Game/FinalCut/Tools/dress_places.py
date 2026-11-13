@@ -115,7 +115,7 @@ if THEME == 'office':
     CEIL = toon('MI_Toon_Ceiling', (0.40, 0.40, 0.40), shadow=0.8)
     GREEN = toon('MI_Toon_Plant', (0.55, 0.72, 0.52)); RED = toon('MI_Toon_Red', (0.85, 0.42, 0.36))
     DAY = toon('MI_Sky_Office', (1.0, 1.0, 0.95), parent='M_SolidUnlit')
-    pp_grade('MI_PP_Office', hi=0.62, sat=0.70, band_far=0.30, band_mix=0.25, tint=(1.0, 0.97, 0.90))
+    pp_grade('MI_PP_Office', hi=0.56, sat=0.90, band_near=0.16, band_far=0.36, band_mix=0.45, tint=(1.0, 0.93, 0.80))  # 11/13 contrast pass (white ink must read on it)
     arena_base()
     WY = -1350                                                # back wall plane
     F = 0.5                                                   # Kenney furniture scale (x2.5 real size: the hero is a giant pencil)
@@ -186,7 +186,7 @@ elif THEME == 'madang':
     GRASS = toon('MI_Toon_Grass', (0.62, 0.70, 0.50)); WOOD = toon('MI_Toon_Wood', (0.90, 0.70, 0.50))
     STRAW = toon('MI_Toon_Straw', (0.96, 0.84, 0.58)); STONE = toon('MI_Toon_Stone', (0.78, 0.76, 0.72))
     RED = toon('MI_Toon_Red', (0.85, 0.42, 0.36))
-    pp_grade('MI_PP_Madang', hi=0.66, sat=0.55, band_near=0.42, band_far=0.62, band_mix=0.45, tint=(1.0, 0.98, 0.92))
+    pp_grade('MI_PP_Madang', hi=0.56, sat=0.90, band_near=0.22, band_far=0.44, band_mix=0.45, tint=(1.0, 0.90, 0.74))  # 11/13: was too light, white boss lines vanished
     arena_base()
     block(1000, -9000, 2500, 40000, 100, 9000, SKY, 'L3')                      # open sky
     block(1000, -4615, -50, 40000, 8770, 100, GRASS)                          # ground behind the yard
