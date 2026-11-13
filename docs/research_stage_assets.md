@@ -116,3 +116,49 @@
 - CGTrader 유료 탈/한옥($4~29 선).
 
 **비추천**: 풀 환경 구매(Nanite·Lumen 대형 팩), 픽셀 전용 도구, 학습형 서비스(Scenario 커스텀 학습)는 일정상 무리.
+
+---
+## 7. 실제 확보 결과 (2026-11-13 오후)
+
+### 크레딧
+시작 잔액 1040 → 종료 710, **총 330 크레딧 사용** (상한 500). 로그: RawAssets/Meshy/_spend_log.txt
+- text-to-image 10장 × 3 = 30 (하회탈 시안, 이후 코디네이터 지시로 이미지 작업 중단 — 파일만 보관, 투명화·컨택트시트 미실시)
+- text-to-3D preview 15건 × 20 = 300 (13종 + 재시도 2)
+- 주의: 무료/현 플랜은 **동시 대기 작업 10개 제한**(HTTP 429 NoMorePendingTasks) → 10개씩 나눠 제출.
+- API 확인: text-to-image `POST /openapi/v1/text-to-image` (nano-banana 3, nano-banana-2-lite 3, nano-banana-2 6, gpt-image 9 크레딧), image-to-image `POST /openapi/v1/image-to-image` (reference_image_urls에 data URI 가능, 또는 input_task_id). 출처 docs.meshy.ai/en/api/text-to-image, /image-to-image, /pricing.
+
+### 무료 다운로드 (CC0, 계정 불필요)
+| Stage | 에셋 | 경로 | 라이선스 |
+|---|---|---|---|
+| 0 | Kenney Furniture Kit: 책상(desk, deskCorner), 의자(chair, chairDesk, chairCushion), 소파, 책장, 코트랙(coatRack, coatRackStanding), 램프, TV(vintage), 라디오, 커피머신, 골판지 상자, 휴지통, 화분, 러그 | RawAssets/External/Kenney/furniture-kit/x/Models/FBX format/ | CC0 |
+| 0 | Poly Haven: metal_office_desk, SchoolChair_01, plastic_monobloc_chair_01, Sofa_01, painted_wooden_cabinet, standing_chalkboard_01, wall_clock, industrial_wall_lamp, worn_metal_rack(의상 랙 베이스 후보), Megaphone_01, vintage_video_camera | RawAssets/External/PolyHaven/<id>/ (glTF 1k + 텍스처) | CC0 |
+| 1 | Poly Haven portable_searchlight(스포트라이트 소품), folding_wooden_stool; Kenney Furniture 의자/벤치 | 위와 동일 | CC0 |
+| 2 | Kenney Nature Kit: tree_pine* 다수(소나무 대용), rock/stone*, fence_planks/fence_gate(나무 울타리), log/log_stack, stump, path_stone; Survival Kit: barrel, bucket, box, fence, resource-wood/stone; Holiday Kit: lantern(서양식), rocks, floor-stone | RawAssets/External/Kenney/{nature,survival,holiday}-kit/x/Models/ | CC0 |
+| 2 | Poly Haven: wooden_lantern_01(동양풍 나무 등), chinese_stool, chinese_tea_table(낮은 상), painted_wooden_bench, barrel_03 | RawAssets/External/PolyHaven/<id>/ | CC0 |
+
+- Poly Haven 폴리곤: 대부분 0.6k~8k, Megaphone(16k)·vintage_video_camera(19k)·portable_searchlight(19k)는 무거움 → 배경 소품 1~2개만.
+- glTF는 Blender로 FBX 변환 필요(meshy_to_fbx.py와 같은 방식, 단 경로가 다름).
+- KCISA(Sketchfab kcisameta): 24개 모두 CC BY + 다운로드 허용 표시이나 **다운로드 API가 로그인 없이 401** → 미확보. 받으려면 사용자 Sketchfab 로그인 필요(용고/Gun Drum 등 북 모델 포함 — janggu/buk 대체 가능성 있음).
+
+### Meshy 생성 소품 (RawAssets/Meshy/<name>/SM_meshy_<name>.fbx, 원점 바닥 중앙, cm 단위 — UE에서 100배로 들어오므로 배치 스크립트 보정 필요)
+| Stage | name | 높이cm | tris | 품질 메모 |
+|---|---|---|---|---|
+| 0 | clapperboard | 30 | 2.6k | 양호, 실루엣 명확(줄무늬는 텍스처만 — 잉크 PP에서 안 보일 수 있음) |
+| 0 | directors_chair | 110 | 3.4k | 양호, 실루엣 우수 |
+| 0 | costume_rack | 170 | 3.9k | 양호(코트 4벌 + 바퀴 달린 랙) |
+| 0 | vanity_mirror | 90 | 3.9k | 보통 — 테이블 없이 전구 달린 판만. 벽걸이 거울로 사용 |
+| 1 | theatre_seat_row | 100 | 3.8k | 양호, 3석 연결형(현대 극장 의자 느낌) |
+| 1 | balcony_rail | 110 | 3.9k | 양호, 난간 동자 실루엣 좋음, 폭 257cm |
+| 1 | footlight_row | 40 | 3.6k | 보통 — 후드형 풋라이트가 아니라 4개 스탠드 램프. 무대 앞 소품으로는 가능 |
+| 1 | music_stand | 130 | 3.7k | 양호 |
+| 2 | buk_drum | 120 | 4.0k | 보통 — 받침대 위 정면 북. 장식이 시계처럼 보이는 부분 있음 |
+| 2 | hanok_gate | 350 | 3.8k | 보통 — 대문보다는 작은 기와집 형태, 지붕 면이 거칠다. 원거리 배경용 |
+| 2 | jangseung_v2 | 250 | 4.2k | 양호 — 갓 모양 모자 + 웃는 얼굴 2기. 몸통 한글은 의미 없는 가짜 글자(잉크 PP로 뭉개지지 않으면 한국인에게 어색) |
+| 2 | straw_mat_roll | 40 | 3.4k | 보통 — 짚단 묶음처럼 보임, 멍석 말이로도 통용 가능 |
+| 2 | janggu / janggu_v2 | 45 | 4.0k | **실패** — v1은 북 2개, v2는 원통. 장구 허리 형태 안 나옴. 사용 비추천 → KCISA 또는 2D 처리 |
+| 2 | jangseung_pair (v1) | 250 | 4.1k | **사용 금지** — 뿔 달린 오니형 얼굴, 장승과 다름 |
+
+기존 lantern(청사초롱)도 Stage 2에 그대로 사용 가능.
+
+### 하회탈 이미지 (중단됨)
+RawAssets/External/meshy_images/hahoe/ 에 PNG 10장(face_a~d, hand_closedfan/openfan×2/fanpoint, chin×2). 검수·투명화·선정 안 함.

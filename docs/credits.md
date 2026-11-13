@@ -47,3 +47,44 @@
 ## AI 도구 (잼 제출 시 명시)
 - Meshy (text-to-3D, preview 모드): 소품 3종(트렁크, 실크햇, 청사초롱). 무료 플랜이면 CC BY 4.0 → "3D props generated with Meshy (meshy.ai)" 표기. 플랜 확인 필요.
 - 말뚝이 스프라이트·마당 카드·국악 타악기/굿거리 BGM: 자체 절차적 생성(Python, PIL/numpy), 외부 샘플 없음.
+
+## 스테이지 소품 외부 에셋 (2026-11-13 다운로드, RawAssets/External)
+라이선스는 각 페이지/동봉 License.txt에서 확인함.
+
+### Kenney 3D 키트 — CC0 (동봉 License.txt: "Creative Commons Zero, CC0")
+| 키트 | 경로 | 출처 URL | 라이선스 |
+|---|---|---|---|
+| Furniture Kit (140) | RawAssets/External/Kenney/furniture-kit/ | https://kenney.nl/assets/furniture-kit | CC0 |
+| Nature Kit (329) | RawAssets/External/Kenney/nature-kit/ | https://kenney.nl/assets/nature-kit | CC0 |
+| Survival Kit (80) | RawAssets/External/Kenney/survival-kit/ | https://kenney.nl/assets/survival-kit | CC0 |
+| Holiday Kit (99) | RawAssets/External/Kenney/holiday-kit/ | https://kenney.nl/assets/holiday-kit | CC0 |
+
+### Poly Haven 모델 (glTF 1k) — CC0 (https://polyhaven.com/license), 경로 RawAssets/External/PolyHaven/<id>/
+| id | 출처 URL | 제작자 | 폴리곤 |
+|---|---|---|---|
+| Megaphone_01 | https://polyhaven.com/a/Megaphone_01 | Ethan Simon-Law | 15814 |
+| SchoolChair_01 | https://polyhaven.com/a/SchoolChair_01 | Ethan Place | 5072 |
+| Sofa_01 | https://polyhaven.com/a/Sofa_01 | Kirill Sannikov | 4101 |
+| barrel_03 | https://polyhaven.com/a/barrel_03 | Serhii Khromov | 1473 |
+| chinese_stool | https://polyhaven.com/a/chinese_stool | Kirill Sannikov | 1090 |
+| chinese_tea_table | https://polyhaven.com/a/chinese_tea_table | Kirill Sannikov | 2508 |
+| folding_wooden_stool | https://polyhaven.com/a/folding_wooden_stool | Ulan Cabanilla | 6324 |
+| industrial_wall_lamp | https://polyhaven.com/a/industrial_wall_lamp | Kuutti Siitonen | 4446 |
+| metal_office_desk | https://polyhaven.com/a/metal_office_desk | Ulan Cabanilla | 6898 |
+| painted_wooden_bench | https://polyhaven.com/a/painted_wooden_bench | Kirill Sannikov | 630 |
+| painted_wooden_cabinet | https://polyhaven.com/a/painted_wooden_cabinet | Kirill Sannikov | 2227 |
+| plastic_monobloc_chair_01 | https://polyhaven.com/a/plastic_monobloc_chair_01 | Kuutti Siitonen | 3356 |
+| portable_searchlight | https://polyhaven.com/a/portable_searchlight | Elijah Cragg | 18802 |
+| standing_chalkboard_01 | https://polyhaven.com/a/standing_chalkboard_01 | ParzivalCG | 2372 |
+| vintage_video_camera | https://polyhaven.com/a/vintage_video_camera | James Ray Cock, Jenelle van Heerden | 18682 |
+| wall_clock | https://polyhaven.com/a/wall_clock | PierreB3D | 3658 |
+| wooden_lantern_01 | https://polyhaven.com/a/wooden_lantern_01 | James Ray Cock | 8321 |
+| worn_metal_rack | https://polyhaven.com/a/worn_metal_rack | Luca B | 6372 |
+
+### KCISA (Sketchfab `kcisameta`) — 미사용
+API 조회 결과 24개 모델 전부 "CC Attribution"(CC BY) + 다운로드 허용 표시였으나, 다운로드 API가 로그인 없이 401 → 규칙상 받지 않음. 사용자가 Sketchfab 로그인으로 받으면 CC BY 표기("<모델명> by KCISA, CC BY 4.0, sketchfab.com/kcisameta") 필요.
+
+### Meshy 생성물 (AI, 2026-11-13) — text-to-3D preview (ai_model latest, target_polycount 4000, GLB+FBX)
+경로: RawAssets/Meshy/<name>/{<name>.glb, <name>.fbx, SM_meshy_<name>.fbx, <name>_thumb.png}. 표기: "3D props generated with Meshy (meshy.ai)". (플랜에 따라 CC BY 4.0 — 확인 필요, 위 AI 도구 항목과 동일)
+clapperboard, directors_chair, costume_rack, vanity_mirror, theatre_seat_row, balcony_rail, footlight_row, music_stand, buk_drum, janggu(실패), janggu_v2(실패), hanok_gate, jangseung_pair(뿔 달린 오니형 — 문화 부정확, 사용 금지), jangseung_v2, straw_mat_roll.
+Meshy text-to-image(nano-banana / nano-banana-2-lite) 하회탈 시안 10장: RawAssets/External/meshy_images/hahoe/ — 현재 미사용(보스는 다른 방식으로 제작 예정). 쓸 경우 AI 도구 목록에 모델명 기재.
