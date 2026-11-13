@@ -88,3 +88,8 @@ API 조회 결과 24개 모델 전부 "CC Attribution"(CC BY) + 다운로드 허
 경로: RawAssets/Meshy/<name>/{<name>.glb, <name>.fbx, SM_meshy_<name>.fbx, <name>_thumb.png}. 표기: "3D props generated with Meshy (meshy.ai)". (플랜에 따라 CC BY 4.0 — 확인 필요, 위 AI 도구 항목과 동일)
 clapperboard, directors_chair, costume_rack, vanity_mirror, theatre_seat_row, balcony_rail, footlight_row, music_stand, buk_drum, janggu(실패), janggu_v2(실패), hanok_gate, jangseung_pair(뿔 달린 오니형 — 문화 부정확, 사용 금지), jangseung_v2, straw_mat_roll.
 Meshy text-to-image(nano-banana / nano-banana-2-lite) 하회탈 시안 10장: RawAssets/External/meshy_images/hahoe/ — 현재 미사용(보스는 다른 방식으로 제작 예정). 쓸 경우 AI 도구 목록에 모델명 기재.
+
+### 게임에 실제로 들어간 장소 소품 (H7, 2026-11-13)
+- Kenney Furniture Kit / Nature Kit (CC0): 사무실 벽·창·문·가구, 마당의 소나무·나무·바위·울타리·풀 → /Game/FinalCut/Props/Places/Kenney
+- Poly Haven (CC0): wall_clock, industrial_wall_lamp, standing_chalkboard_01, worn_metal_rack, chinese_tea_table, chinese_stool, wooden_lantern_01 → /Game/FinalCut/Props/Places/PolyHaven
+- Meshy (AI 생성): clapperboard, directors_chair, costume_rack, vanity_mirror, theatre_seat_row, footlight_row, music_stand, balcony_rail, buk_drum, hanok_gate, jangseung_v2, straw_mat_roll → /Game/FinalCut/Props/Places/Meshy

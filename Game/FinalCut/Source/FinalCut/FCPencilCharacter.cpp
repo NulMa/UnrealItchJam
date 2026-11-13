@@ -880,7 +880,10 @@ void AFCPencilCharacter::UpdateStageSpots(float Dt, const FVector& BossC, bool b
 	if (ProjF(BossSrcW, U, V)) SrcB = FVector4(U, V, 0, 0);
 	if (ProjF(BossC, U, V))
 		SpotB = SpotB + (FVector4(U, V, 0.36f, bBossAwake ? 1.f : 0.35f) - SpotB) * K;
-	const float DarkT = Flow == EFCFlow::SceneSelect ? 0.f : (Flow == EFCFlow::Rehearsal ? 0.6f : 1.f);
+	// [H7] Spotlights + darkened house belong to the Scene-1 theatre only; the office (rehearsal) and the outdoor madang stay lit.
+	const bool bSpotMap = FCLevelFlow::IsStageMap(this);
+	if (!bSpotMap) { SpotP.W = 0.f; SpotB.W = 0.f; }
+	const float DarkT = !bSpotMap ? 0.f : (Flow == EFCFlow::SceneSelect ? 0.f : (Flow == EFCFlow::Rehearsal ? 0.6f : 1.f));
 	SpotDark = FMath::FInterpTo(SpotDark, DarkT, A, 6.f);
 	UMaterialParameterCollectionInstance* I = W->GetParameterCollectionInstance(MPC.Get());
 	if (!I) return;

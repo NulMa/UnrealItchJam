@@ -43,6 +43,9 @@ ps = sp('PaperScale', CFG['paper_scale'], 980); cr = sp('Crumple', CFG['crumple'
 wa = sp('WobbleAmp', CFG['wobble_amp'], 1300); wf = sp('WobbleFreq', CFG['wobble_freq'], 1360); fb = sp('BoilFPS', CFG['boil_fps'], 1420)
 ns = sp('NormalSens', CFG['normal_sens'], 1480); csn = sp('ColorSens', CFG['color_sens'], 1540)
 wn = st(unreal.SceneTextureId.PPI_WORLD_NORMAL, 1600)
+# [H7] per-place grade knobs (defaults = the original baked constants; Lvl_Madang / Lvl_Rehearsal use MIs to brighten)
+hip = sp('HiTone', CFG['hi'], 2200); lop = sp('LoTone', CFG['lo'], 2260); tnp = vp('Tint', CFG['tint'] + (1,), 2320)
+bnp = sp('BandNear', 0.30, 2380); bfp = sp('BandFar', 0.16, 2440); bmp = sp('BandMix', 0.35, 2500)
 t1 = tp('PaperTex', '/Game/FinalCut/Textures/T_Paper001', 1100)
 t2 = tp('CrumpleTex', '/Game/FinalCut/Textures/T_Paper003', 1200)
 
@@ -125,11 +128,11 @@ if (M0.r < 1.0e6 && dot(c0, float3(0.299,0.587,0.114)) > FIGL) return c0;   // o
 float lum = dot(c0, float3(0.299,0.587,0.114));
 float3 col = lerp(lum.xxx, c0, Sat);                          // 5-15 % saturation
 col = lerp(lum.xxx * 0.0 + 0.5, col, CON) ;                   // weaker contrast around mid-gray
-col = lerp(LO.xxx, HI.xxx, saturate(col)) * float3(TINT);     // squash into dark..gray (no whites)
+col = lerp(LOP.xxx, HIP.xxx, saturate(col)) * TNP.rgb;     // squash into dark..gray (no whites)
 // layer value grouping: pull each depth band toward one flat tone so layers read as painted planes
 float band = saturate((d0 - 4300.0) / 4000.0);
-float bandTone = lerp(0.30, 0.16, band);
-col = lerp(col, bandTone.xxx * float3(TINT), 0.35 * band);
+float bandTone = lerp(BNP, BFP, band);
+col = lerp(col, bandTone.xxx * TNP.rgb, BMP * band);
 if (lum < VOID && d0 > 60000.0) col = Paper.rgb * (1.0 - 0.9*SDK);              // empty void = dim paper
 else if (lum < 0.015) col = float3(0.02, 0.018, 0.017);       // front-layer silhouettes stay black
 col *= clamp(grain, 0.6, 1.15);
@@ -183,14 +186,15 @@ for i, (ox, oy) in enumerate([(0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)]):
 c2 = MEL.create_material_expression(p, unreal.MaterialExpressionCustom, -450, 0)
 c2.set_editor_property('output_type', unreal.CustomMaterialOutputType.CMOT_FLOAT3)
 c2.set_editor_property('code', code)
-names = ['SPP','SPB','SDK','SPS','SBS','WP','ST','M0','M1','M2','M3','M4','UV', 'T', 'Ink', 'Paper', 'Wd', 'Bo', 'Sat', 'PS', 'Cr', 'Tex', 'Tex2', 'S0', 'SD', 'CS', 'WA', 'WF', 'FPSB', 'NS', 'WN', 'CSN']
+names = ['SPP','SPB','SDK','SPS','SBS','WP','ST','M0','M1','M2','M3','M4','UV', 'T', 'Ink', 'Paper', 'Wd', 'Bo', 'Sat', 'PS', 'Cr', 'Tex', 'Tex2', 'S0', 'SD', 'CS', 'WA', 'WF', 'FPSB', 'NS', 'WN', 'CSN', 'HIP', 'LOP', 'TNP', 'BNP', 'BFP', 'BMP']
 ins = []
 for n in names:
     ci = unreal.CustomInput(); ci.set_editor_property('input_name', n); ins.append(ci)
 c2.set_editor_property('inputs', ins)
 for a, b, pin in [(uv, 'UV', 'ViewportUV'), (tm, 'T', ''), (ink, 'Ink', ''), (paper, 'Paper', ''), (wd, 'Wd', ''), (bo, 'Bo', ''),
                   (sat, 'Sat', ''), (ps, 'PS', ''), (cr, 'Cr', ''), (t1, 'Tex', ''), (t2, 'Tex2', ''),
-                  (s0, 'S0', 'Color'), (sd, 'SD', 'Color'), (cs, 'CS', 'Color'), (wa, 'WA', ''), (wf, 'WF', ''), (fb, 'FPSB', ''), (ns, 'NS', ''), (wn, 'WN', 'Color'), (csn, 'CSN', '')]:
+                  (s0, 'S0', 'Color'), (sd, 'SD', 'Color'), (cs, 'CS', 'Color'), (wa, 'WA', ''), (wf, 'WF', ''), (fb, 'FPSB', ''), (ns, 'NS', ''), (wn, 'WN', 'Color'), (csn, 'CSN', ''),
+                  (hip, 'HIP', ''), (lop, 'LOP', ''), (tnp, 'TNP', ''), (bnp, 'BNP', ''), (bfp, 'BFP', ''), (bmp, 'BMP', '')]:
     MEL.connect_material_expressions(a, pin, c2, b)
 MEL.connect_material_expressions(wpn, '', c2, 'WP')
 for nm, e in [('SPP', spp), ('SPB', spb), ('SDK', sdk), ('SPS', sps), ('SBS', sbs)]:

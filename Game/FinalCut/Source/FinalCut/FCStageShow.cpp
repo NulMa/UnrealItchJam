@@ -1,4 +1,5 @@
 #include "FCStageShow.h"
+#include "FCLevelFlow.h"
 #include "FCPencilCharacter.h"
 #include "FCNekormancerProp.h"
 #include "FCHUDWidget.h"
@@ -217,10 +218,13 @@ void AFCStageShow::ApplyStageOverrides()
 	UMaterialParameterCollectionInstance* I = GetWorld()->GetParameterCollectionInstance(MPC.Get());
 	if (!I) return;
 	FLinearColor PS, BS; float Dark = 0.f;
-	if (I->GetVectorParameterValue(TEXT("PlayerSpot"), PS)) { PS.A *= PlayerSpotMul; I->SetVectorParameterValue(TEXT("PlayerSpot"), PS); }
-	if (I->GetVectorParameterValue(TEXT("BossSpot"), BS)) { BS.A *= BossSpotMul; I->SetVectorParameterValue(TEXT("BossSpot"), BS); }
+	// [H7] spotlights only in the Scene-1 theatre; elsewhere the entrance just dims (no blackout, no spot cones)
+	const bool bSpotMap = FCLevelFlow::IsStageMap(this);
+	const float SpotKeep = bSpotMap ? 1.f : 0.f;
+	if (I->GetVectorParameterValue(TEXT("PlayerSpot"), PS)) { PS.A *= PlayerSpotMul * SpotKeep; I->SetVectorParameterValue(TEXT("PlayerSpot"), PS); }
+	if (I->GetVectorParameterValue(TEXT("BossSpot"), BS)) { BS.A *= BossSpotMul * SpotKeep; I->SetVectorParameterValue(TEXT("BossSpot"), BS); }
 	I->GetScalarParameterValue(TEXT("StageDark"), Dark);
-	I->SetScalarParameterValue(TEXT("StageDark"), FMath::Max(Dark, DarkAmt));
+	I->SetScalarParameterValue(TEXT("StageDark"), FMath::Max(Dark, bSpotMap ? DarkAmt : 0.45f * DarkAmt));
 }
 
 // ------------------------------------------------------------------ entrance
