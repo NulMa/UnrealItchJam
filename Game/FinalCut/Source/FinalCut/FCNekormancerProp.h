@@ -184,6 +184,9 @@ public:
 	/** Writes one "FC DPS" log line now (rolling 5 s dealt / raw, average, total, fight time, HP). */
 	UFUNCTION(BlueprintCallable, Category = "Test") void LogDPS() const;
 	UFUNCTION(BlueprintCallable, Category = "Test") void ResetDPS();
+	/** Debug (measurement): refill HP to MaxHP without touching phase/pattern state. */
+	UFUNCTION(BlueprintCallable, Category = "Test") void DebugRefillHP() { BossHP = MaxHP; }
+	UFUNCTION(BlueprintCallable, Category = "Test") float GetTotalRawDamage() const { return TotalRaw; }
 
 	/** Sprite names / card text / music / projectile skin (a subclass sets it in its constructor). */
 	FFCBossKit Kit;

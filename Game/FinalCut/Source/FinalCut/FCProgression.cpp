@@ -46,7 +46,7 @@ namespace
 		{ TEXT("CoreMaster"),  TEXT("Core Master"),  TEXT("Land a hit with each of the 5 cores"), 5.f, 2, -1 },
 		{ TEXT("ParryAdept"),  TEXT("Parry Adept"),  TEXT("Parry 3 times within 30 s"), 3.f, 1, -1 },
 		{ TEXT("Bloodletter"), TEXT("Bloodletter"),  TEXT("Deal 150 total bleed damage (axe core)"), 150.f, 1, -1 },
-		{ TEXT("PerfectSlam"), TEXT("Perfect Slam"), TEXT("Deal 350+ with one hammer-core slam"), 350.f, 1, -1 },
+		{ TEXT("PerfectSlam"), TEXT("Perfect Slam"), TEXT("Deal 200+ with one hammer-core slam"), 200.f, 1, -1 },
 		{ TEXT("Flurry"),      TEXT("Flurry"),       TEXT("Land all 3 dagger-combo hits on one target"), 1.f, 1, -1 },
 		{ TEXT("Riposte"),     TEXT("Riposte"),      TEXT("Land a sword-core counter slash"), 1.f, 0, (int32)EFCPart::Echo },
 		{ TEXT("Lancer"),      TEXT("Lancer"),       TEXT("Hit with a spear-core dash thrust"), 1.f, 1, -1 },

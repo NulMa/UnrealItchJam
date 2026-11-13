@@ -40,6 +40,7 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Test") void TestSwingPress();
 	UFUNCTION(BlueprintCallable, Category = "Test") void TestSwingRelease();
 	UFUNCTION(BlueprintCallable, Category = "Test") int32 GetPlayerHP() const { return PlayerHP; }
+	UFUNCTION(BlueprintCallable, Category = "Test") void DebugSetPlayerHP(int32 HP) { PlayerHP = HP; }
 	UFUNCTION(BlueprintCallable, Category = "Test") int32 GetTakeNumber() const { return TakeNumber; }
 
 	// ---------------- Take / scene flow (test hooks live on the pencil) ----------------
@@ -115,7 +116,7 @@ public:
 	void AddCameraShake(float AmpCm, float Duration);
 	/** Directional camera shove (XZ), decays over ~0.15 s real time. */
 	void AddCameraKick(const FVector& Dir, float AmpCm);
-	void SelectPreset(int32 Index);
+	UFUNCTION(BlueprintCallable, Category = "Test") void SelectPreset(int32 Index);
 	/** Rebuild the player weapon from editor art (mesh + physics) and reset the swing. */
 	void ApplyWeaponArt(const TArray<FString>& Rows, const FString& Name);
 	UFUNCTION(BlueprintCallable, Category = "Test") void OpenWeaponEditor();
