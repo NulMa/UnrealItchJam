@@ -116,7 +116,7 @@ int32 UFCMenuWidget::NativePaint(const FPaintArgs& Args, const FGeometry& Allott
 		if (Age >= 0.f && Age < CornerLen)
 		{
 			const float A = FMath::Min(1.f, Age / 0.3f) * FMath::Min(1.f, (CornerLen - Age) / 0.5f);
-			const float W = 440.f * S, RowH = 25.f * S, H = 52.f * S + RowH * 4, X = 24.f * S, Y = Sz.Y - H - 24.f * S;
+			const float W = 530.f * S, RowH = 25.f * S, H = 52.f * S + RowH * 4, X = 24.f * S, Y = Sz.Y - H - 24.f * S;
 			P.Box(X + 4, Y + 5, W, H, WithA(ColLine, 0.25f * A));
 			P.Box(X, Y, W, H, WithA(ColBg, 0.95f * A));
 			P.Frame(X, Y, W, H, 3.f, WithA(ColLine, A));
@@ -124,9 +124,9 @@ int32 UFCMenuWidget::NativePaint(const FPaintArgs& Args, const FGeometry& Allott
 			for (int32 i = 0; i < 8; ++i)
 			{
 				const int32 Col = i / 4, Row = i % 4;
-				const float cx = X + 16.f * S + Col * (W * 0.5f - 6.f * S), cy = Y + 34.f * S + Row * RowH;
+				const float cx = X + 16.f * S + Col * (W * 0.52f), cy = Y + 34.f * S + Row * RowH;
 				P.Text(ControlKeys[i], Font(EFont::Body, FMath::RoundToInt(19 * S), 0), FVector2f(cx, cy), WithA(ColAccent, A), FVector2f(0.f, 0.f));
-				P.Text(ControlActs[i], Font(EFont::Body, FMath::RoundToInt(17 * S), 0), FVector2f(cx + 62.f * S, cy + 1.f), WithA(ColLine, A), FVector2f(0.f, 0.f));
+				P.Text(ControlActs[i], Font(EFont::Body, FMath::RoundToInt(17 * S), 0), FVector2f(cx + 74.f * S, cy + 1.f), WithA(ColLine, A), FVector2f(0.f, 0.f));
 			}
 		}
 		return Max + 100000;

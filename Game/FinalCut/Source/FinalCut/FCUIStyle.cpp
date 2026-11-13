@@ -16,15 +16,17 @@ namespace
 	{
 		switch (F)
 		{
-		case FCUI::EFont::Title: return TEXT("/Game/FinalCut/UI/Fonts/GochiHand-Regular.GochiHand-Regular");
-		case FCUI::EFont::Body: return TEXT("/Game/FinalCut/UI/Fonts/PatrickHand-Regular.PatrickHand-Regular");
-		default: return TEXT("/Game/FinalCut/UI/Fonts/Silkscreen-Regular.Silkscreen-Regular");
+		case FCUI::EFont::Title: return TEXT("/Game/FinalCut/UI/Fonts/LondrinaSolid-Regular.LondrinaSolid-Regular");
+		case FCUI::EFont::Body: return TEXT("/Game/FinalCut/UI/Fonts/CourierPrime-Bold.CourierPrime-Bold");
+		default: return TEXT("/Game/FinalCut/UI/Fonts/PixelifySans-Regular.PixelifySans-Regular");
 		}
 	}
 }
 
 FSlateFontInfo FCUI::Font(EFont Which, int32 Size, int32 OutlinePx)
 {
+	// [H9] Courier Prime (monospace) advances ~1.25x wider than the old hand font every layout was sized for.
+	if (Which == EFont::Body) Size = FMath::Max(8, FMath::RoundToInt(Size * 0.82f));
 	FFaceEntry& E = GFaces[(int32)Which];
 	if (!E.bTried)
 	{

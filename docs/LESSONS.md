@@ -32,3 +32,7 @@
 - 에디터가 포커스를 잃으면 PIE가 약 3fps로 돈다. 보스는 Dt를 1/30으로 클램프하므로 게임 시간이 실제의 약 1/10로 흐른다(박자·패턴이 "멈춘" 것처럼 보임). 실제 버그로 오인하지 말 것.
 - DefaultEditorPerProjectUserSettings.ini의 bThrottleCPUWhenNotForeground=False는 효과가 확인되지 않았고, 파이썬에서도 이 속성이 노출되지 않는다. 타이밍 검증은 로그 이벤트(예: "fan sweep hit player")로 하거나 시간 여유를 10배로 둔다.
 - 에디터 창 캡처는 PrintWindow(해당 hwnd)만 쓴다. 전체 화면 캡처나 SendKeys는 사용자의 다른 앱(메신저 등)을 찍거나 거기에 입력할 수 있다.
+
+## 자동 테스트: 파이썬에서 open_weapon_editor 호출 후 StopPIE → 에디터 크래시 (11/13)
+- MCP 파이썬 호출 안에서 PIE 위젯(편집실)을 만들면 트랜잭션 버퍼(TransBuffer)가 PIE GameInstance를 붙잡아 StopPIE 때 PlayLevel.cpp:558 assert로 죽는다. 편집실 단계를 빼면 재현 안 됨. 실제 게임(Tab 키)·패키지에는 무관.
+- 편집실 화면 확인이 필요하면 그 PIE 세션 끝에 크래시를 감수하거나 ue_restart.sh로 재기동한다. 또는 키 입력 경로로 연다.
