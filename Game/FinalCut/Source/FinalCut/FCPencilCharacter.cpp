@@ -94,6 +94,7 @@ void AFCPencilCharacter::BeginPlay()
 	Swing->SetWeapon(Weapon);
 	SelectPreset(0);
 	LoadProgress();
+	Sprite->SetTranslucentSortPriority(20);  // the player always draws over boss hands / projectiles (translucent sprites), never hidden by them
 	Sprite->EnableRim(1.08f, FLinearColor(0.f, 0.f, 0.f, 1.f));
 
 	// ---- Map awareness: Lvl_Rehearsal = title + tutorial; Lvl_Spike = Scene 1 arena ----
