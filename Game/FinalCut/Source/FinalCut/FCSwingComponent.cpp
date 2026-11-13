@@ -85,7 +85,8 @@ void UFCSwingComponent::LeftPressed()
 {
 	if (!Weapon) return;
 	bLeftDown = true; bChargeBegun = false; LeftPressT = GetWorld()->GetRealTimeSeconds();
-	RequestSwing();  // swing on press (no tap latency); holding past HoldTime then rolls into a charge
+	// Tap vs hold is decided first (user 11/13: a hold must never fire a weak swing before the charge).
+	// Release before HoldTime = tap swing (RequestSwing in LeftReleased); still held at HoldTime = charge only.
 }
 
 void UFCSwingComponent::LeftReleased()
@@ -93,6 +94,7 @@ void UFCSwingComponent::LeftReleased()
 	if (!Weapon || !bLeftDown) return;
 	bLeftDown = false;
 	if (bChargeBegun && State == EFCSwingState::Charge) { StartSwing(true); return; }
+	if (!bChargeBegun) RequestSwing();  // it was a tap
 	bChargeBegun = false;
 }
 
@@ -367,7 +369,6 @@ void UFCSwingComponent::Sweep(const TArray<FVector>& Prev, const TArray<FVector>
 	{
 		const FFCColumn& Col = Weapon->Columns[i];
 		if (Col.DistM <= 0.f || Prev[i].Equals(Cur[i], 0.01f)) continue;
-		if (GFCDebugHitboxes) DrawDebugSphere(GetWorld(), Cur[i], Sphere.GetSphereRadius(), 8, FColor::Green, false, 0.f);
 			TArray<FHitResult> Hits;
 		if (!GetWorld()->SweepMultiByChannel(Hits, Prev[i], Cur[i], FQuat::Identity, ECC_Visibility, Sphere, Q)) continue;
 		const float V = W * Col.DistM;

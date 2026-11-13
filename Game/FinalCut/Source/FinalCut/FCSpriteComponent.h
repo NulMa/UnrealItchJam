@@ -38,6 +38,8 @@ public:
 	void EnableFill(const FLinearColor& Ink);
 	/** Outline plate behind this sprite: same texture, solid ink, scaled up (player readability rim). */
 	void EnableRim(float Scale, const FLinearColor& Ink);
+	/** Debug "hitbox" view: recolour the fill plate (the exact silhouette) instead of drawing boxes. */
+	void SetPlateHighlight(bool bOn, const FLinearColor& Col);
 
 	UPROPERTY(EditAnywhere, Category = "Sprite") bool bPivotBottom = false;
 	UPROPERTY(EditAnywhere, Category = "Sprite") float CmPerTexel = 5.f;
@@ -55,6 +57,8 @@ private:
 	UPROPERTY() TObjectPtr<UTexture2D> PlateSrc;
 	UPROPERTY() TObjectPtr<UTexture2D> PlateTex;
 	int32 PlateMode = 0;  // 0 none, 1 fill, 2 rim
+	FLinearColor PlateInk = FLinearColor::Black;
+	bool bPlateHighlight = false;
 	float PlateScale = 1.f;
 	bool bIsPlate = false, bPlateNoTex = false;
 	float TiltState = 0.f;

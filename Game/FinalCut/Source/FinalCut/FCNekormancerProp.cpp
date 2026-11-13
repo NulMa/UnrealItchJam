@@ -538,12 +538,9 @@ void AFCNekormancerProp::Tick(float DeltaTime)
 	PlaceBoxes(BaitA, BaitABoxes, RBaitA, One, Side);
 	PlaceBoxes(BaitB, BaitBBoxes, RBaitB, One, Side);
 
-	if (GFCDebugHitboxes)
-	{
-		for (const TArray<TObjectPtr<UBoxComponent>>* Arr : { &BodyBoxes, &HandABoxes, &HandBBoxes, &BaitABoxes, &BaitBBoxes })
-			for (UBoxComponent* B : *Arr)
-				DrawDebugBox(GetWorld(), B->GetComponentLocation(), B->GetScaledBoxExtent(), FColor::Magenta, false, 0.f, 0, 2.f);
-	}
+	// Hitbox view (H): highlight the hittable silhouettes themselves (fill plates), never raw boxes (user 11/13).
+	for (UFCSpriteComponent* C : { Body.Get(), HandA.Get(), HandB.Get(), BaitA.Get(), BaitB.Get() })
+		if (C) C->SetPlateHighlight(GFCDebugHitboxes, FLinearColor(0.85f, 0.25f, 0.04f, 1.f));
 }
 
 void AFCNekormancerProp::UpdateFacing()

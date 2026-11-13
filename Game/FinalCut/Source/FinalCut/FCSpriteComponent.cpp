@@ -168,7 +168,7 @@ void UFCSpriteComponent::EnableRim(float Scale, const FLinearColor& Ink) { MakeP
 void UFCSpriteComponent::MakePlate(int32 Mode, float Scale, const FLinearColor& Ink)
 {
 	if (bIsPlate || Plate || !GetOwner() || !GetAttachParent()) return;
-	PlateMode = Mode; PlateScale = Scale;
+	PlateMode = Mode; PlateScale = Scale; PlateInk = Ink;
 	Plate = NewObject<UFCSpriteComponent>(GetOwner(), NAME_None, RF_Transient);
 	Plate->bIsPlate = true;
 	Plate->bPivotBottom = bPivotBottom;
@@ -216,4 +216,11 @@ void UFCSpriteComponent::OnVisibilityChanged()
 {
 	Super::OnVisibilityChanged();
 	RefreshPlateVis();
+}
+
+void UFCSpriteComponent::SetPlateHighlight(bool bOn, const FLinearColor& Col)
+{
+	if (!Plate || bPlateHighlight == bOn) return;
+	bPlateHighlight = bOn;
+	Plate->SetInkColor(bOn ? Col : PlateInk);
 }

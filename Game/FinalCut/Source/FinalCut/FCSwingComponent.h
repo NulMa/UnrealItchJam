@@ -54,7 +54,7 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Swing") float DampingCoef = 0.05f;   // quadratic air drag (N*m per (rad/s)^2)
 	UPROPERTY(EditAnywhere, Category = "Swing") float GravityScale = 1.f;
 	UPROPERTY(EditAnywhere, Category = "Swing") float PDStiffness = 200.f;   // 1/s^2, critically damped
-	UPROPERTY(EditAnywhere, Category = "Swing") float HoldTime = 0.18f;       // tap/hold threshold
+	UPROPERTY(EditAnywhere, Category = "Swing") float HoldTime = 0.14f;       // tap/hold threshold
 	UPROPERTY(EditAnywhere, Category = "Swing") float HighAngleDeg = 80.f;    // combo top
 	UPROPERTY(EditAnywhere, Category = "Swing") float ChargeAngleDeg = 160.f; // behind the head
 	UPROPERTY(EditAnywhere, Category = "Swing") float ChargeTimeRef = 0.5f;   // s for the reference sword (scaled by sqrt(I/ISword))
