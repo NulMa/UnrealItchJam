@@ -85,6 +85,50 @@ void AFCStageShow::TryBeginExit(UWorld*) { if (AFCStageShow* S = GShow.Get()) S-
 bool AFCStageShow::IsExitBusy() { AFCStageShow* S = GShow.Get(); return S && S->State == EFCShowState::Exit; }
 FString AFCStageShow::StateName() { AFCStageShow* S = GShow.Get(); return S ? S->GetShowState() : FString(TEXT("Idle")); }
 
+// [H6] boss-fight light / music hooks
+void AFCStageShow::SetFightLight(float BossSpotMul, float PlayerSpotMul, bool bAimBossSpot, const FVector& AimWorld, float AimRadius)
+{
+	AFCStageShow* S = GShow.Get();
+	if (!S) return;
+	S->bFightLight = true;
+	S->FLBoss = FMath::Max(0.f, BossSpotMul); S->FLPlayer = FMath::Max(0.f, PlayerSpotMul);
+	S->bFLAim = bAimBossSpot; S->FLAimW = AimWorld; S->FLAimR = AimRadius;
+}
+
+void AFCStageShow::ClearFightLight() { if (AFCStageShow* S = GShow.Get()) { S->bFightLight = false; S->bFLAim = false; } }
+
+void AFCStageShow::SetMusicPitch(float Pitch)
+{
+	if (AFCStageShow* S = GShow.Get()) if (S->Music) S->Music->SetPitchMultiplier(FMath::Clamp(Pitch, 0.5f, 2.f));
+}
+
+void AFCStageShow::ApplyFightLight()
+{
+	static TWeakObjectPtr<UMaterialParameterCollection> MPC;
+	if (!MPC.IsValid()) MPC = LoadObject<UMaterialParameterCollection>(nullptr, TEXT("/Game/FinalCut/Materials/MPC_Stage.MPC_Stage"));
+	if (!MPC.IsValid() || !GetWorld()) return;
+	UMaterialParameterCollectionInstance* I = GetWorld()->GetParameterCollectionInstance(MPC.Get());
+	if (!I) return;
+	FLinearColor PS, BS;
+	if (I->GetVectorParameterValue(TEXT("PlayerSpot"), PS)) { PS.A *= FLPlayer; I->SetVectorParameterValue(TEXT("PlayerSpot"), PS); }
+	if (I->GetVectorParameterValue(TEXT("BossSpot"), BS))
+	{
+		if (bFLAim)
+		{
+			APlayerController* PC = UGameplayStatics::GetPlayerController(this, 0);
+			int32 SX = 0, SY = 0;
+			if (PC) PC->GetViewportSize(SX, SY);
+			FVector2D Scr;
+			if (PC && SX > 0 && SY > 0 && PC->ProjectWorldLocationToScreen(FLAimW, Scr, false))
+			{
+				BS.R = FMath::Clamp((float)Scr.X / SX, -1.f, 2.f); BS.G = FMath::Clamp((float)Scr.Y / SY, -1.f, 2.f); BS.B = FLAimR;
+			}
+		}
+		BS.A *= FLBoss;
+		I->SetVectorParameterValue(TEXT("BossSpot"), BS);
+	}
+}
+
 FString AFCStageShow::GetShowState() const
 {
 	switch (State)
@@ -271,6 +315,7 @@ void AFCStageShow::BeginExit()
 		if (P) P->bShowLock = false;
 	}
 	DarkAmt = 0.f; BossSpotMul = 1.f; PlayerSpotMul = 1.f;
+	bFightLight = false; bFLAim = false;  // [H6]
 	if (P && P->GetBoss()) BossRef = P->GetBoss();
 	if (!BossRef.IsValid()) { State = EFCShowState::Idle; return; }
 	BuildCurtain(BossRef->GetActorLocation());
@@ -336,6 +381,6 @@ void AFCStageShow::Tick(float DeltaTime)
 	{
 	case EFCShowState::Entrance: T += Dt; TickEntrance(Dt); ApplyStageOverrides(); break;
 	case EFCShowState::Exit: T += Dt; TickExit(Dt); break;
-	default: break;
+	default: if (bFightLight) ApplyFightLight(); break;  // [H6]
 	}
 }

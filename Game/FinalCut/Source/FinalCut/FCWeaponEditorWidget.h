@@ -11,6 +11,7 @@ class AFCPencilCharacter;
 class UFCWeaponEditorWidget;
 class UTextBlock;
 class UButton;
+class UPanelWidget;  // [H3]
 
 USTRUCT()
 struct FFCPresetSlot
@@ -63,8 +64,19 @@ protected:
 	virtual TSharedRef<SWidget> RebuildWidget() override;
 };
 
-/** One cell of the preview silhouette: position relative to the handle along the weapon axis (cm), value 1..3. */
+/** One cell of the preview silhouette: position relative to the handle along the weapon axis (cm), editor value. */
 struct FFCPreviewCell { FVector2f P; uint8 V; };
+
+/** [H3] Routes a generated button's OnClicked to UFCWeaponEditorWidget::OnRelay(Id) (dynamic delegates need a UFUNCTION per button). */
+UCLASS()
+class UFCEditorBtnRelay : public UObject
+{
+	GENERATED_BODY()
+public:
+	TWeakObjectPtr<UFCWeaponEditorWidget> Editor;
+	int32 Id = 0;
+	UFUNCTION() void Click();
+};
 
 /** Weapon editing room ("편집실"). Layout built entirely in C++. */
 UCLASS()
@@ -88,7 +100,8 @@ public:
 	/** Load the player's current weapon into the grid. */
 	void OpenFor(AFCPencilCharacter* P);
 
-	// --- Test hooks. V: 0 erase, 1 white, 2 gray, 3 black, 4 handle, 5 core (2x5 block, X,Y = centre). X = column, Y = row. ---
+	// --- Test hooks. V: 0 erase, 1 white, 2 gray, 3 black, 4 handle, 5 core (2x5 block, X,Y = centre),
+	//     [H3] 6 thread, 7 launcher, 8 lead, 9 feather, 10 echo, 11 booster (= EFCPart + 6). X = column, Y = row. ---
 	UFUNCTION(BlueprintCallable, Category = "Test") void EditorSetCell(int32 X, int32 Y, int32 V);
 	UFUNCTION(BlueprintCallable, Category = "Test") bool EditorApply();
 	UFUNCTION(BlueprintCallable, Category = "Test") FString EditorGetStatsText() const { return StatsStr + TEXT("\n") + ConstraintStr; }
@@ -136,7 +149,36 @@ public:
 	UFUNCTION() void OnApply() { EditorApply(); }
 	UFUNCTION() void OnClose();
 
+	// --- [H3] cores / parts / upgrades panel ---
+	/** 100+p part brush, 200+c core, 300+u buy upgrade, 400 respec, 500+c unlock core, 600+p unlock part, 700 toggle panel. */
+	void OnRelay(int32 Id);
+	/** Editor cell value -> AFCDotWeapon cell value (5 neko core -> 4, 6..11 parts -> 5..10). */
+	static int32 WeaponValOf(int32 V) { return V >= 6 ? V - 1 : (V == 5 ? 4 : V); }
+	static FLinearColor EditorColor(int32 V);
+	int32 GetPendingCore() const { return PendingCore; }
+
 private:
+	// [H3]
+	UButton* MakeRelayBtn(const FString& Label, int32 Id, UPanelWidget* Parent, UTextBlock** OutText = nullptr);
+	void RefreshProgPanel();
+	int32 PendingCore = 0;
+	int32 PartCount[6] = { 0, 0, 0, 0, 0, 0 };
+	bool bShowProg = false;
+	UPROPERTY() TArray<TObjectPtr<UFCEditorBtnRelay>> Relays;
+	UPROPERTY() TArray<TObjectPtr<UButton>> PartBtns;
+	UPROPERTY() TArray<TObjectPtr<UButton>> CoreBtns;
+	UPROPERTY() TArray<TObjectPtr<UTextBlock>> CoreBtnTexts;
+	UPROPERTY() TArray<TObjectPtr<UButton>> UpgradeBtns;
+	UPROPERTY() TArray<TObjectPtr<UTextBlock>> UpgradeTexts;
+	UPROPERTY() TArray<TObjectPtr<UTextBlock>> UpgradeBtnTexts;
+	UPROPERTY() TArray<TObjectPtr<UButton>> UnlockCoreBtns;
+	UPROPERTY() TArray<TObjectPtr<UButton>> UnlockPartBtns;
+	UPROPERTY() TObjectPtr<UTextBlock> PointsText;
+	UPROPERTY() TObjectPtr<UTextBlock> ChallengeText;
+	UPROPERTY() TObjectPtr<UTextBlock> UnlockHint;
+	UPROPERTY() TObjectPtr<UWidget> ProgBox;
+	UPROPERTY() TObjectPtr<UButton> ProgToggleBtn;
+
 	struct FSnap { TArray<uint8> Cells; FIntPoint Handle; };
 
 	void BuildLayout();

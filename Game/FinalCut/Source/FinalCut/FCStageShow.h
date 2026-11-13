@@ -43,6 +43,11 @@ public:
 	/** True while the exit sequence is still running (pencil holds WRAP -> SceneSelect). */
 	static bool IsExitBusy();
 	static FString StateName();
+	/** [H6] Boss-fight light override (phase transitions / desperation): multiplies the boss / player spot alphas; optionally re-aims the boss spot at a world point. Stays until ClearFightLight. */
+	static void SetFightLight(float BossSpotMul, float PlayerSpotMul, bool bAimBossSpot = false, const FVector& AimWorld = FVector::ZeroVector, float AimRadius = 0.36f);
+	static void ClearFightLight();
+	/** [H6] Pitch multiplier on the playing music track (phase-2 "tempo up"); reset by any music change. */
+	static void SetMusicPitch(float Pitch);
 
 	/** "Idle" / "Entrance" / "Fight" / "Exit". */
 	UFUNCTION(BlueprintCallable, Category = "Test") FString GetShowState() const;
@@ -105,4 +110,9 @@ private:
 	TWeakObjectPtr<AFCNekormancerProp> BossRef;
 	float CurtainTravel = 1500.f;
 	bool bTitleActive = false;
+	// [H6] fight light override
+	void ApplyFightLight();
+	bool bFightLight = false, bFLAim = false;
+	float FLBoss = 1.f, FLPlayer = 1.f, FLAimR = 0.36f;
+	FVector FLAimW = FVector::ZeroVector;
 };

@@ -12,7 +12,8 @@ struct FFCColumn
 	float Mass = 0.f;                       // kg
 	FVector2D Pos = FVector2D::ZeroVector;  // mass-weighted centre, local (X,Z) in cm, relative to handle
 	float DistM = 0.f;                      // distance from handle in meters
-	int32 Val = 1;                          // heaviest cell value in the column (1 white, 2 gray, 3 black, 4 core)
+	int32 Val = 1;                          // heaviest cell value in the column (1 white, 2 gray, 3 black, 4 core, 5.. parts)
+	float DmgMul = 1.f;                     // [H3] thread: share of mass held only by thread deals -20%
 };
 
 /** Mass properties computed from a grid, without spawning. */
@@ -46,9 +47,15 @@ public:
 	/** Same physics as BuildFromArt, no spawn. Returns false if the grid is empty. */
 	static bool ComputeProps(const TArray<FString>& Rows, FFCWeaponProps& Out);
 	static TArray<FString> PresetArt(int32 Index, FString& Name);
-	static const float CellMassTable[5];  // 0..4 = empty,white,gray,black,core (kg)
+	static const float CellMassTable[11];  // 0..4 = empty,white,gray,black,core; [H3] 5..10 = parts thread,launcher,lead,feather,echo,booster (kg)
+	/** [H3] Art character -> cell value (0 empty) and back. Parts: t thread, l launcher, p lead, f feather, e echo, r booster. */
+	static int32 ValOfChar(TCHAR C);
+	static TCHAR CharOfVal(int32 V);
+	static constexpr int32 ThreadVal = 5;
+	/** [H3] Flood fill from Start over non-empty cells (4-neighbourhood). bThread: a thread cell also links any cell within 3 (Chebyshev), both ways. */
+	static void FloodConnect(int32 NumRows, int32 NumCols, TFunctionRef<int32(int32, int32)> Val, const FIntPoint& Start, TArray<uint8>& OutReach, bool bThread);
 	TArray<FString> Art;
-	/** Cell colour by value (0..4); used by the mesh and by hit debris. */
+	/** Cell colour by value (0..10); used by the mesh and by hit debris. */
 	static FLinearColor CellColorOf(int32 V);
 
 	/** Handle at HandleWorld, weapon angle ThetaDeg (0 = horizontal forward, +90 = up). */

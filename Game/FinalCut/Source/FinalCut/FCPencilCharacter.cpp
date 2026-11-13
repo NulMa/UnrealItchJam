@@ -17,6 +17,7 @@
 #include "FCProgressSave.h"
 #include "FCStageShow.h"
 #include "FCLevelFlow.h"
+#include "FCProgression.h"  // [H3]
 #include "GameFramework/GameModeBase.h"
 #include "EngineUtils.h"
 #include "Materials/MaterialParameterCollection.h"
@@ -88,6 +89,7 @@ void AFCPencilCharacter::BeginPlay()
 {
 	Super::BeginPlay();
 	StartLoc = GetActorLocation();
+	H3ApplyProgression();  // [H3] max HP upgrade
 	PlayerHP = MaxPlayerHP;
 	GetCharacterMovement()->SetPlaneConstraintOrigin(GetActorLocation());
 	Weapon = GetWorld()->SpawnActor<AFCDotWeapon>(GetActorLocation(), FRotator::ZeroRotator);
@@ -549,6 +551,7 @@ void AFCPencilCharacter::SaveProgress()
 		S->BestTakeScene1 = BestTake; S->bRehearsalDone = bRehearsalEverDone; S->bHasNekoCore = bHasNekoCore;
 		S->BestTakeScene2 = BestTake2; S->bScene2Cleared = bScene2Cleared;
 		if (Weapon && Weapon->Art.Num() > 0) { S->WeaponArt = Weapon->Art; S->WeaponName = Weapon->PresetName; S->WeaponPresetIdx = PresetIdx; }
+		if (UFCProgression* PG = UFCProgression::Get(this)) PG->OnPencilSave(S);  // [H3] keep progression (+ grant boss-clear rewards)
 		UGameplayStatics::SaveGameToSlot(S, UFCProgressSave::SlotName(), 0);
 	}
 }
@@ -1110,4 +1113,103 @@ void AFCPencilCharacter::MenuActivate(int32 I)
 			SetMenu(EFCMenu::Title);
 		}
 	}
+}
+
+// ---------------------------------------------------------------- [H3] cores / parts / progression test hooks
+void AFCPencilCharacter::H3ApplyProgression()
+{
+	const UFCProgression* PG = UFCProgression::Get(this);
+	if (H3BaseMaxHP < 0) H3BaseMaxHP = MaxPlayerHP;
+	const int32 NewMax = FMath::Clamp(H3BaseMaxHP + (PG ? PG->BonusHP() : 0), 1, 8);  // HUD tracks up to 8 hearts
+	if (NewMax != MaxPlayerHP)
+	{
+		PlayerHP = FMath::Clamp(PlayerHP + (NewMax - MaxPlayerHP), 1, NewMax);
+		MaxPlayerHP = NewMax;
+	}
+	if (Swing) Swing->RefreshLoadout();
+}
+
+FString AFCPencilCharacter::GetSwingStateText() const { return Swing ? Swing->GetDebugText() : FString(); }
+
+bool AFCPencilCharacter::SetCore(const FString& Name)
+{
+	UFCProgression* PG = UFCProgression::Get(this);
+	const int32 C = FCProg::FindCore(Name);
+	return PG && C >= 0 && PG->SetCore(C);
+}
+
+FString AFCPencilCharacter::GetCoreName() const
+{
+	const UFCProgression* PG = UFCProgression::Get(this);
+	return FCProg::Core(PG ? (int32)PG->GetCore() : 0).Key;
+}
+
+bool AFCPencilCharacter::AddPart(const FString& Name)
+{
+	const UFCProgression* PG = UFCProgression::Get(this);
+	const int32 Pi = FCProg::FindPart(Name);
+	if (!PG || Pi < 0 || !Weapon || !PG->IsPartUnlocked(Pi)) return false;
+	const FFCPartDef& D = FCProg::Part(Pi);
+	TArray<FString> Rows = Weapon->Art;
+	if (Rows.Num() == 0 || FCProg::CountPart(Rows, Pi) >= D.MaxCount) return false;
+	const int32 G = AFCDotWeapon::MaxGrid;
+	int32 HR = 0;
+	for (int32 r = 0; r < Rows.Num(); ++r) if (Rows[r].Contains(TEXT("H"))) { HR = r; break; }
+	for (FString& R : Rows) while (R.Len() < G) R.AppendChar('.');
+	auto Filled = [&](int32 r, int32 c) { return r >= 0 && c >= 0 && r < Rows.Num() && c < G && Rows[r][c] != '.'; };
+	// Empty cell touching the weapon, as far toward the tip (+column) as possible, then closest to the handle row.
+	int32 BR = -1, BC = -1;
+	for (int32 r = 0; r < FMath::Min(Rows.Num(), G); ++r)
+		for (int32 c = 0; c < G; ++c)
+		{
+			if (Filled(r, c) || !(Filled(r - 1, c) || Filled(r + 1, c) || Filled(r, c - 1) || Filled(r, c + 1))) continue;
+			if (c > BC || (c == BC && FMath::Abs(r - HR) < FMath::Abs(BR - HR))) { BR = r; BC = c; }
+		}
+	if (BR < 0) return false;
+	Rows[BR][BC] = D.Art;
+	Weapon->BuildFromArt(Rows, Weapon->PresetName);
+	if (Swing) Swing->ResetToRest();
+	if (bProgressLoaded) SaveProgress();
+	return true;
+}
+
+void AFCPencilCharacter::ClearParts()
+{
+	if (!Weapon) return;
+	TArray<FString> Rows = Weapon->Art;
+	for (FString& R : Rows)
+		for (int32 i = 0; i < R.Len(); ++i)
+			if (FCProg::PartFromArt(R[i]) >= 0) R[i] = '.';
+	Weapon->BuildFromArt(Rows, Weapon->PresetName);
+	if (Swing) Swing->ResetToRest();
+	if (bProgressLoaded) SaveProgress();
+}
+
+int32 AFCPencilCharacter::GetProgressPoints() const
+{
+	const UFCProgression* PG = UFCProgression::Get(this);
+	return PG ? PG->GetPoints() : 0;
+}
+
+bool AFCPencilCharacter::BuyUpgrade(const FString& Name)
+{
+	UFCProgression* PG = UFCProgression::Get(this);
+	const int32 U = FCProg::FindUpgrade(Name);
+	return PG && U >= 0 && PG->BuyUpgrade(U);
+}
+
+void AFCPencilCharacter::RespecUpgrades()
+{
+	if (UFCProgression* PG = UFCProgression::Get(this)) PG->Respec();
+}
+
+FString AFCPencilCharacter::GetChallengeStates() const
+{
+	const UFCProgression* PG = UFCProgression::Get(this);
+	return PG ? PG->GetChallengeStates() : FString();
+}
+
+void AFCPencilCharacter::UnlockAll()
+{
+	if (UFCProgression* PG = UFCProgression::Get(this)) PG->UnlockAll();
 }

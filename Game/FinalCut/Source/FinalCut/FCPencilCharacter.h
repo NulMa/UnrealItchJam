@@ -137,6 +137,28 @@ public:
 	/** Training-dummy strike landed on the player (no damage): HIT text, red flash, small knockback. */
 	void OnStruck(const FVector& KnockDir);
 
+	// ---------------- [H3] weapon cores / special parts / progression (test hooks) ----------------
+	/** Swing state + core / attack kind / combo / stance / parts, e.g. "Charge 40% | core Hammer | kind Tap | parry 0.155s". */
+	UFUNCTION(BlueprintCallable, Category = "Test") FString GetSwingStateText() const;
+	/** "None" / "Dagger" / "Sword" / "Hammer" / "Axe" / "Spear". False if unknown or locked (UnlockAll first). */
+	UFUNCTION(BlueprintCallable, Category = "Test") bool SetCore(const FString& Name);
+	UFUNCTION(BlueprintCallable, Category = "Test") FString GetCoreName() const;
+	/** "Thread" / "Launcher" / "Lead" / "Feather" / "Echo" / "Booster": adds one cell next to the weapon (tip side). False if locked / at max count / no room. */
+	UFUNCTION(BlueprintCallable, Category = "Test") bool AddPart(const FString& Name);
+	UFUNCTION(BlueprintCallable, Category = "Test") void ClearParts();
+	/** Unspent progression points. */
+	UFUNCTION(BlueprintCallable, Category = "Test") int32 GetProgressPoints() const;
+	/** "Weight" / "SwingSpeed" / "ChargeSpeed" / "Parry" / "Dots" / "HP". False if maxed / not enough points. */
+	UFUNCTION(BlueprintCallable, Category = "Test") bool BuyUpgrade(const FString& Name);
+	UFUNCTION(BlueprintCallable, Category = "Test") void RespecUpgrades();
+	/** One line per challenge: "Key=DONE" or "Key=progress/threshold". */
+	UFUNCTION(BlueprintCallable, Category = "Test") FString GetChallengeStates() const;
+	/** Debug: unlock every core and part, +40 points. */
+	UFUNCTION(BlueprintCallable, Category = "Test") void UnlockAll();
+	/** Re-apply max HP upgrade and swing loadout (called by UFCProgression after a purchase / respec / core change). */
+	void H3ApplyProgression();
+	int32 H3BaseMaxHP = -1;
+
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UCameraComponent> Camera;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UFCSpriteComponent> Sprite;
 	/** Set false if the source art faces left. */

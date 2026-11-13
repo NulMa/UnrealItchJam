@@ -86,10 +86,55 @@ void AFCDotWeapon::BuildPreset(int32 Index)
 	BuildFromArt(Rows, Name);
 }
 
-const float AFCDotWeapon::CellMassTable[5] = { 0.f, 2.f, 3.f, 3.5f, 1.5f };
+// [H3] 5..10 = special parts (masses from FCProgression.cpp part table: thread 0.5, launcher 6, lead 7, feather 0.3, echo 2, booster 4)
+const float AFCDotWeapon::CellMassTable[11] = { 0.f, 2.f, 3.f, 3.5f, 1.5f, 0.5f, 6.f, 7.f, 0.3f, 2.f, 4.f };
 
-static const FLinearColor CellColor[] = { FLinearColor::Black, FLinearColor(0.88f, 0.85f, 0.78f), FLinearColor(0.55f, 0.53f, 0.50f), FLinearColor(0.12f, 0.11f, 0.10f), FLinearColor(0.95f, 0.45f, 0.12f) };
-FLinearColor AFCDotWeapon::CellColorOf(int32 V) { return CellColor[FMath::Clamp(V, 0, 4)]; }
+static const FLinearColor CellColor[] = { FLinearColor::Black, FLinearColor(0.88f, 0.85f, 0.78f), FLinearColor(0.55f, 0.53f, 0.50f), FLinearColor(0.12f, 0.11f, 0.10f), FLinearColor(0.95f, 0.45f, 0.12f),
+	// [H3] parts: thread (cyan), launcher (dark red), lead (slate blue), feather (pale), echo (violet), booster (yellow)
+	FLinearColor(0.21f, 0.88f, 0.88f), FLinearColor(0.55f, 0.08f, 0.06f), FLinearColor(0.20f, 0.24f, 0.34f), FLinearColor(0.97f, 0.96f, 0.92f), FLinearColor(0.50f, 0.30f, 0.80f), FLinearColor(0.98f, 0.80f, 0.15f) };
+FLinearColor AFCDotWeapon::CellColorOf(int32 V) { return CellColor[FMath::Clamp(V, 0, 10)]; }
+
+// [H3]
+int32 AFCDotWeapon::ValOfChar(TCHAR C)
+{
+	switch (C)
+	{
+	case 'w': return 1; case 'g': case 'H': return 2; case 'b': return 3; case 'k': return 4;
+	case 't': return 5; case 'l': return 6; case 'p': return 7; case 'f': return 8; case 'e': return 9; case 'r': return 10;
+	default: return 0;
+	}
+}
+
+TCHAR AFCDotWeapon::CharOfVal(int32 V)
+{
+	static const TCHAR Ch[] = { '.', 'w', 'g', 'b', 'k', 't', 'l', 'p', 'f', 'e', 'r' };
+	return (V >= 0 && V <= 10) ? Ch[V] : '.';
+}
+
+void AFCDotWeapon::FloodConnect(int32 NumRows, int32 NumCols, TFunctionRef<int32(int32, int32)> Val, const FIntPoint& Start, TArray<uint8>& Reach, bool bThread)
+{
+	Reach.Init(0, NumRows * NumCols);
+	if (Start.X < 0 || Start.Y < 0 || Start.X >= NumRows || Start.Y >= NumCols || !Val(Start.X, Start.Y)) return;
+	TArray<FIntPoint> Stack; Stack.Add(Start); Reach[Start.X * NumCols + Start.Y] = 1;
+	auto Try = [&](int32 r, int32 c)
+	{
+		if (r < 0 || c < 0 || r >= NumRows || c >= NumCols || Reach[r * NumCols + c] || !Val(r, c)) return;
+		Reach[r * NumCols + c] = 1; Stack.Add(FIntPoint(r, c));
+	};
+	while (Stack.Num())
+	{
+		const FIntPoint P = Stack.Pop();
+		Try(P.X + 1, P.Y); Try(P.X - 1, P.Y); Try(P.X, P.Y + 1); Try(P.X, P.Y - 1);
+		if (!bThread) continue;
+		const bool bT = Val(P.X, P.Y) == ThreadVal;
+		for (int32 dr = -3; dr <= 3; ++dr)
+			for (int32 dc = -3; dc <= 3; ++dc)
+			{
+				const int32 r = P.X + dr, c = P.Y + dc;
+				if ((dr || dc) && r >= 0 && c >= 0 && r < NumRows && c < NumCols && (bT || Val(r, c) == ThreadVal)) Try(r, c);
+			}
+	}
+}
 
 bool AFCDotWeapon::ComputeProps(const TArray<FString>& Rows, FFCWeaponProps& P)
 {
@@ -98,7 +143,7 @@ bool AFCDotWeapon::ComputeProps(const TArray<FString>& Rows, FFCWeaponProps& P)
 	auto Val = [&](int32 r, int32 c) -> int32
 	{
 		if (r < 0 || r >= H || c < 0 || c >= MaxGrid || !Rows[r].IsValidIndex(c)) return 0;
-		switch (Rows[r][c]) { case 'w': return 1; case 'g': case 'H': return 2; case 'b': return 3; case 'k': return 4; default: return 0; }
+		return ValOfChar(Rows[r][c]);  // [H3] parts
 	};
 	auto CellPos = [&](int32 r, int32 c) { return FVector2D((c + 0.5f) * CellCm, (H - 1 - r + 0.5f) * CellCm); };
 
@@ -122,6 +167,17 @@ bool AFCDotWeapon::ComputeProps(const TArray<FString>& Rows, FFCWeaponProps& P)
 	const float Cp = P.Cp, Sp = P.Sp;
 	P.Reach = FMath::Sqrt(TipD2) / 100.f;
 
+	// [H3] Thread: cells reached only through a thread link ("tethered") deal -20% (per column, by mass share).
+	TArray<uint8> Strict, Threaded;
+	bool bAnyThread = false;
+	for (int32 r = 0; r < H && !bAnyThread; ++r) for (int32 c = 0; c < MaxGrid; ++c) if (Val(r, c) == ThreadVal) { bAnyThread = true; break; }
+	if (bAnyThread)
+	{
+		FloodConnect(H, MaxGrid, Val, Hd, Strict, false);
+		FloodConnect(H, MaxGrid, Val, Hd, Threaded, true);
+	}
+	TMap<int32, float> TetherMass;
+
 	FVector2D MR = FVector2D::ZeroVector;
 	TMap<int32, int32> ColVal;
 	TMap<int32, FVector> Col;  // key = column index, value = (mass, m*x, m*z)
@@ -139,14 +195,16 @@ bool AFCDotWeapon::ComputeProps(const TArray<FString>& Rows, FFCWeaponProps& P)
 			P.Inertia += m * ((p.SizeSquared() / 10000.f) + S * S / 6.f);
 			const int32 Key = FMath::RoundToInt(p.X / CellCm);
 			Col.FindOrAdd(Key) += FVector(m, m * p.X, m * p.Y);
-			{ int32& CV = ColVal.FindOrAdd(Key); if (CellMassTable[v] > CellMassTable[FMath::Clamp(CV, 0, 4)]) CV = v; }
+			{ int32& CV = ColVal.FindOrAdd(Key); if (CellMassTable[v] > CellMassTable[FMath::Clamp(CV, 0, 10)]) CV = v; }
 			P.CellCol[r * MaxGrid + c] = Key;
+			if (bAnyThread && Threaded[r * MaxGrid + c] && !Strict[r * MaxGrid + c] && v != ThreadVal) TetherMass.FindOrAdd(Key) += m;  // [H3]
 		}
 	P.COM = P.Mass > 0.f ? MR / P.Mass / 100.f : FVector2D::ZeroVector;
 	Col.KeySort([](int32 A, int32 B) { return A < B; });
 	for (const TPair<int32, FVector>& KV : Col)
 	{
 		FFCColumn C; C.Mass = KV.Value.X; C.Pos = FVector2D(KV.Value.Y, KV.Value.Z) / KV.Value.X; C.DistM = C.Pos.Size() / 100.f; C.Val = FMath::Max(1, ColVal.FindRef(KV.Key));
+		if (C.Mass > 0.f) C.DmgMul = 1.f - 0.2f * FMath::Clamp(TetherMass.FindRef(KV.Key) / C.Mass, 0.f, 1.f);  // [H3]
 		P.Columns.Add(C);
 		P.ColKeys.Add(KV.Key);
 	}
@@ -164,7 +222,7 @@ void AFCDotWeapon::BuildFromArt(const TArray<FString>& Rows, const FString& Name
 	auto Val = [&](int32 r, int32 c) -> int32
 	{
 		if (r < 0 || r >= H || c < 0 || c >= MaxGrid || !Rows[r].IsValidIndex(c)) return 0;
-		switch (Rows[r][c]) { case 'w': return 1; case 'g': case 'H': return 2; case 'b': return 3; case 'k': return 4; default: return 0; }
+		return ValOfChar(Rows[r][c]);  // [H3] parts
 	};
 	auto CellPos = [&](int32 r, int32 c) { return FVector2D((c + 0.5f) * CellCm, (H - 1 - r + 0.5f) * CellCm); };
 

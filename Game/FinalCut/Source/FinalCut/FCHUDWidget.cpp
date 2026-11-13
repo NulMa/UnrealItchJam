@@ -4,6 +4,7 @@
 #include "FCPencilCharacter.h"
 #include "FCNekormancerProp.h"
 #include "FCSound.h"
+#include "FCTelegraph.h"  // [H6]
 #include "Blueprint/WidgetTree.h"
 #include "Components/CanvasPanel.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
@@ -288,6 +289,14 @@ void UFCHUDWidget::NotifyEndingCard(bool bShow)
 }
 bool UFCHUDWidget::IsEndingCardShown() { const UFCHUDWidget* H = Get(); return H && H->EndingStart > 0.0; }
 void UFCHUDWidget::NotifyBanner(const FString& Text) { if (UFCHUDWidget* H = Get()) { H->BannerText = Text; H->BannerStart = FPlatformTime::Seconds(); } }
+// [H3]
+void UFCHUDWidget::NotifyToast(const FString& Title, const FString& Sub)
+{
+	UFCHUDWidget* H = Get();
+	if (!H) return;
+	if (H->ToastQ.Num() == 0) H->ToastStart = FPlatformTime::Seconds();
+	if (H->ToastQ.Num() < 8) H->ToastQ.Add(TPair<FString, FString>(Title, Sub));
+}
 
 void UFCHUDWidget::AddPop(const FPop& P)
 {
@@ -368,6 +377,14 @@ void UFCHUDWidget::PaintAll(const FGeometry& G, FSlateWindowElementList& Out, in
 			P.Box(Sz.X - (i + 1) * BT, 0, BT, Sz.Y, C);
 		}
 	}
+
+	// [H6] Boss danger zones (same numbers as the hit tests) + stagger meter, under the rest of the HUD. See FCTelegraph.cpp.
+	if (GEngine && GEngine->GameViewport)
+	{
+		FVector2D VP6; GEngine->GameViewport->GetViewportSize(VP6);
+		if (APlayerController* PC6 = GetOwningPlayer()) FFCTelegraph::Paint(P, Sz, VP6, PC6);
+	}
+	// [/H6]
 
 	if (Pl)
 	{
@@ -492,6 +509,23 @@ void UFCHUDWidget::PaintAll(const FGeometry& G, FSlateWindowElementList& Out, in
 		{
 			const float A = 1.f - EaseIn((Age - 1.5f) / 0.5f);
 			P.Text(BannerText, Font(EFont::Title, 64, 2), FVector2f(Sz.X * 0.5f, 150.f), WithA(ColAccent, A), FVector2f(0.5f, 0.f), -3.f, Age < 0.1f ? FMath::Lerp(1.5f, 1.f, Age / 0.1f) : 1.f);
+		}
+	}
+
+	// ---- [H3] Toast (challenge / unlock): paper card top-right, slide in, 2.4 s, then the next queued one ----
+	if (ToastQ.Num())
+	{
+		float Age = (float)(Now - ToastStart);
+		if (Age >= 2.4f) { ToastQ.RemoveAt(0); ToastStart = Now; Age = 0.f; }
+		if (ToastQ.Num())
+		{
+			const float A = FMath::Min(1.f, Age / 0.12f) * (1.f - EaseIn((Age - 2.0f) / 0.4f));
+			const float W = 430.f, Hh = 62.f, X = Sz.X - W - 24.f + (1.f - EaseOut(Age / 0.18f)) * 60.f, Y = 96.f;
+			P.Box(X, Y, W, Hh, WithA(ColBg, 0.94f * A));
+			P.Frame(X, Y, W, Hh, 2.f, WithA(ColLine, A));
+			P.Box(X, Y, 6.f, Hh, WithA(ColAccent, A));
+			P.Text(ToastQ[0].Key, Font(EFont::Title, 26, 0), FVector2f(X + 18.f, Y + 6.f), WithA(ColLine, A), FVector2f(0.f, 0.f));
+			P.Text(ToastQ[0].Value, Font(EFont::Body, 17), FVector2f(X + 18.f, Y + 36.f), WithA(ColGrayLt, A), FVector2f(0.f, 0.f));
 		}
 	}
 

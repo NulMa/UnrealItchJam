@@ -21,8 +21,19 @@
 #include "Styling/SlateBrush.h"
 #include "Widgets/SLeafWidget.h"
 #include "InputCoreTypes.h"
+#include "FCProgression.h"          // [H3]
+#include "Components/WrapBox.h"     // [H3]
+#include "Components/WrapBoxSlot.h" // [H3]
 
 using namespace FCUI;
+
+// [H3]
+void UFCEditorBtnRelay::Click() { if (UFCWeaponEditorWidget* E = Editor.Get()) E->OnRelay(Id); }
+
+FLinearColor UFCWeaponEditorWidget::EditorColor(int32 V)
+{
+	return V == 5 ? FLinearColor(0.95f, 0.45f, 0.12f) : AFCDotWeapon::CellColorOf(WeaponValOf(V));
+}
 
 namespace
 {
@@ -92,14 +103,13 @@ public:
 		}
 		P.Frame(-1, -1, Full + 2, Full + 2, 1.f, ColGrayLt);
 
-		static const FLinearColor Base[6] = { FLinearColor::Black, FLinearColor(0.88f, 0.85f, 0.78f), FLinearColor(0.55f, 0.53f, 0.50f), FLinearColor(0.12f, 0.11f, 0.10f), FLinearColor::Black, FLinearColor(0.95f, 0.45f, 0.12f) };
 		for (int32 y = 0; y < N; ++y)
 			for (int32 x = 0; x < N; ++x)
 			{
 				const uint8 V = E->GetCell(x, y);
 				if (!V) continue;
-				FLinearColor Col = Base[V];
-				if (E->ShowHeat() && V != 5) Col = FMath::Lerp(Col, HeatColor(E->GetHeatT(x, y)), V == 3 ? 0.9f : 0.85f);
+				FLinearColor Col = UFCWeaponEditorWidget::EditorColor(V);  // [H3] parts keep their colour
+				if (E->ShowHeat() && V != 5 && V < 6) Col = FMath::Lerp(Col, HeatColor(E->GetHeatT(x, y)), V == 3 ? 0.9f : 0.85f);
 				P.Box(x * C + 1, y * C + 1, C - 2, C - 2, ColLine);  // ink border on every dot
 				const float In = 3.f;
 				P.Box(x * C + In, y * C + In, C - 2 * In, C - 2 * In, Col);
@@ -275,7 +285,7 @@ public:
 			for (const FFCPreviewCell& C : E->GetPreviewCells())
 			{
 				const float X = C.P.X * Cs - C.P.Y * Sn, Z = C.P.X * Sn + C.P.Y * Cs;
-				FLinearColor Col = bLive ? (C.V == 1 ? FLinearColor(0.88f, 0.85f, 0.78f) : (C.V == 2 ? FLinearColor(0.55f, 0.53f, 0.50f) : (C.V == 5 ? FLinearColor(0.95f, 0.45f, 0.12f) : FLinearColor(0.12f, 0.11f, 0.10f)))) : ColGrayLt;
+				FLinearColor Col = bLive ? UFCWeaponEditorWidget::EditorColor(C.V) : ColGrayLt;  // [H3] parts
 				P.RotBox(HX + X * Scale, HY - Z * Scale, CellPxSz + 0.6f, CellPxSz + 0.6f, -Th, WithA(Col, Alpha));
 			}
 		};
@@ -410,6 +420,24 @@ void UFCWeaponEditorWidget::BuildLayout()
 	FC_ADD_BTN(BrushRow, "Handle", OnHandle, BrushBtns[4] = B_);
 	FC_ADD_BTN(BrushRow, "NEKO CORE", OnCore, BrushBtns[5] = B_);
 
+	// [H3] special-part brushes (unlocked only) + weapon core selector
+	{
+		UHorizontalBox* PartRow = WT->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
+		if (UVerticalBoxSlot* S = Left->AddChildToVerticalBox(PartRow)) S->SetPadding(FMargin(0, 2, 0, 0));
+		PartBtns.SetNum(FCProg::NumParts);
+		for (int32 p = 0; p < FCProg::NumParts; ++p) PartBtns[p] = MakeRelayBtn(FCProg::Part(p).Name, 100 + p, PartRow);
+		UHorizontalBox* CoreRow = WT->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
+		if (UVerticalBoxSlot* S = Left->AddChildToVerticalBox(CoreRow)) S->SetPadding(FMargin(0, 2, 0, 0));
+		if (UHorizontalBoxSlot* S = CoreRow->AddChildToHorizontalBox(MakeText(TEXT("CORE"), 16, ColGrayLt))) { S->SetPadding(FMargin(2, 0, 6, 0)); S->SetVerticalAlignment(VAlign_Center); }
+		CoreBtns.SetNum(FCProg::NumCores); CoreBtnTexts.SetNum(FCProg::NumCores);
+		for (int32 c = 0; c < FCProg::NumCores; ++c)
+		{
+			UTextBlock* T = nullptr;
+			CoreBtns[c] = MakeRelayBtn(FCProg::Core(c).Key, 200 + c, CoreRow, &T);
+			CoreBtnTexts[c] = T;
+		}
+	}
+
 	USizeBox* GridBox = WT->ConstructWidget<USizeBox>(USizeBox::StaticClass());
 	GridBox->SetWidthOverride(N * CellPx); GridBox->SetHeightOverride(N * CellPx + LegendPx);
 	UFCWeaponGridWidget* Grid = WT->ConstructWidget<UFCWeaponGridWidget>(UFCWeaponGridWidget::StaticClass());
@@ -422,6 +450,7 @@ void UFCWeaponEditorWidget::BuildLayout()
 	FC_ADD_BTN(ToolRow, "Undo", OnUndo, (void)0);
 	FC_ADD_BTN(ToolRow, "Clear", OnClear, (void)0);
 	FC_ADD_BTN(ToolRow, "Heatmap", OnHeat, HeatBtn = B_);
+	ProgToggleBtn = MakeRelayBtn(TEXT("Upgrades"), 700, ToolRow);  // [H3]
 
 	// Right column: bars, raw line, preview, constraints, presets
 	UVerticalBox* Right = WT->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
@@ -461,6 +490,160 @@ void UFCWeaponEditorWidget::BuildLayout()
 	FC_ADD_BTN(ActRow, "Apply", OnApply, ApplyBtn = B_);
 	FC_ADD_BTN(ActRow, "Close", OnClose, (void)0);
 #undef FC_ADD_BTN
+
+	// [H3] progression column: points, upgrades (+ free respec), unlocks, challenges. Hidden until "Upgrades".
+	{
+		UVerticalBox* PV = WT->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
+		USizeBox* PB = WT->ConstructWidget<USizeBox>(USizeBox::StaticClass());
+		PB->SetWidthOverride(400.f);
+		PB->SetContent(PV);
+		if (UHorizontalBoxSlot* S = Cols->AddChildToHorizontalBox(PB)) S->SetPadding(FMargin(28, 0, 0, 0));
+		PB->SetVisibility(ESlateVisibility::Collapsed);
+		ProgBox = PB;
+		PV->AddChildToVerticalBox(MakeText(TEXT("UPGRADES"), 30, ColLine, true));
+		PointsText = MakeText(TEXT(""), 18, ColAccent);
+		PointsText->SetAutoWrapText(true);
+		if (UVerticalBoxSlot* S = PV->AddChildToVerticalBox(PointsText)) S->SetPadding(FMargin(0, 0, 0, 4));
+		UpgradeTexts.SetNum(FCProg::NumUpgrades); UpgradeBtns.SetNum(FCProg::NumUpgrades); UpgradeBtnTexts.SetNum(FCProg::NumUpgrades);
+		for (int32 u = 0; u < FCProg::NumUpgrades; ++u)
+		{
+			UHorizontalBox* Row = WT->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
+			if (UVerticalBoxSlot* S = PV->AddChildToVerticalBox(Row)) S->SetPadding(FMargin(0, 1, 0, 1));
+			UTextBlock* T = MakeText(TEXT(""), 14, ColLine);
+			T->SetAutoWrapText(true);
+			if (UHorizontalBoxSlot* S = Row->AddChildToHorizontalBox(T)) { S->SetSize(FSlateChildSize(ESlateSizeRule::Fill)); S->SetVerticalAlignment(VAlign_Center); }
+			UTextBlock* BT = nullptr;
+			UpgradeBtns[u] = MakeRelayBtn(TEXT("+"), 300 + u, Row, &BT);
+			UpgradeTexts[u] = T; UpgradeBtnTexts[u] = BT;
+		}
+		MakeRelayBtn(TEXT("Respec (free)"), 400, PV);
+		if (UVerticalBoxSlot* S = PV->AddChildToVerticalBox(MakeText(TEXT("UNLOCKS"), 22, ColLine, true))) S->SetPadding(FMargin(0, 6, 0, 0));
+		UWrapBox* WB = WT->ConstructWidget<UWrapBox>(UWrapBox::StaticClass());
+		PV->AddChildToVerticalBox(WB);
+		UnlockCoreBtns.SetNum(FCProg::NumCores);
+		for (int32 c = 1; c < FCProg::NumCores; ++c)
+			UnlockCoreBtns[c] = MakeRelayBtn(FString::Printf(TEXT("%s core  %d pt"), FCProg::Core(c).Key, FCProg::Core(c).UnlockCost), 500 + c, WB);
+		UnlockPartBtns.SetNum(FCProg::NumParts);
+		for (int32 p = 0; p < FCProg::NumParts; ++p)
+			UnlockPartBtns[p] = MakeRelayBtn(FString::Printf(TEXT("%s  %d pt"), FCProg::Part(p).Name, FCProg::Part(p).UnlockCost), 600 + p, WB);
+		UnlockHint = MakeText(TEXT("Everything unlocked."), 14, ColGrayLt);
+		PV->AddChildToVerticalBox(UnlockHint);
+		if (UVerticalBoxSlot* S = PV->AddChildToVerticalBox(MakeText(TEXT("CHALLENGES"), 22, ColLine, true))) S->SetPadding(FMargin(0, 6, 0, 0));
+		ChallengeText = MakeText(TEXT(""), 13, ColGrayLt);
+		ChallengeText->SetAutoWrapText(true);
+		PV->AddChildToVerticalBox(ChallengeText);
+	}
+}
+
+// [H3]
+UButton* UFCWeaponEditorWidget::MakeRelayBtn(const FString& Label, int32 Id, UPanelWidget* Parent, UTextBlock** OutText)
+{
+	UButton* B = MakeBtn(*Label, OutText);
+	UFCEditorBtnRelay* R = NewObject<UFCEditorBtnRelay>(this);
+	R->Editor = this; R->Id = Id;
+	Relays.Add(R);
+	B->OnClicked.AddDynamic(R, &UFCEditorBtnRelay::Click);
+	if (UHorizontalBox* HB = Cast<UHorizontalBox>(Parent)) { if (UHorizontalBoxSlot* S = HB->AddChildToHorizontalBox(B)) { S->SetPadding(FMargin(2)); S->SetVerticalAlignment(VAlign_Center); } }
+	else if (UWrapBox* WB = Cast<UWrapBox>(Parent)) { if (UWrapBoxSlot* S = WB->AddChildToWrapBox(B)) S->SetPadding(FMargin(2)); }
+	else if (UVerticalBox* VB = Cast<UVerticalBox>(Parent)) { if (UVerticalBoxSlot* S = VB->AddChildToVerticalBox(B)) { S->SetPadding(FMargin(0, 4, 0, 2)); S->SetHorizontalAlignment(HAlign_Left); } }
+	else if (Parent) Parent->AddChild(B);
+	return B;
+}
+
+void UFCWeaponEditorWidget::OnRelay(int32 Id)
+{
+	const UObject* Ctx = Pawn.IsValid() ? static_cast<const UObject*>(Pawn.Get()) : static_cast<const UObject*>(this);
+	UFCProgression* PG = UFCProgression::Get(Ctx);
+	NoticeStr.Reset();
+	if (Id >= 100 && Id < 100 + FCProg::NumParts)
+	{
+		const int32 p = Id - 100;
+		const FFCPartDef& D = FCProg::Part(p);
+		if (PG && PG->IsPartUnlocked(p)) { Brush = 6 + p; NoticeStr = FString::Printf(TEXT("%s (%.1f kg): %s %s"), D.Name, D.MassKg, D.Desc, D.Downside); }
+	}
+	else if (Id >= 200 && Id < 200 + FCProg::NumCores)
+	{
+		const int32 c = Id - 200;
+		if (PG && PG->IsCoreUnlocked(c)) { PendingCore = c; NoticeStr = TEXT("Core selected - Apply to equip."); }
+		else NoticeStr = FString::Printf(TEXT("%s is locked (Upgrades > Unlocks)."), FCProg::Core(c).Name);
+	}
+	else if (Id >= 300 && Id < 300 + FCProg::NumUpgrades)
+	{
+		const int32 u = Id - 300;
+		NoticeStr = (PG && PG->BuyUpgrade(u)) ? FString::Printf(TEXT("Upgraded: %s."), FCProg::Upgrade(u).Name) : FString(TEXT("Not enough points (or maxed)."));
+	}
+	else if (Id == 400) { if (PG) PG->Respec(); NoticeStr = TEXT("Upgrades refunded (free respec)."); }
+	else if (Id >= 500 && Id < 500 + FCProg::NumCores)
+	{
+		const int32 c = Id - 500;
+		NoticeStr = (PG && PG->BuyCore(c)) ? FString::Printf(TEXT("Unlocked: %s."), FCProg::Core(c).Name) : FString(TEXT("Not enough points."));
+	}
+	else if (Id >= 600 && Id < 600 + FCProg::NumParts)
+	{
+		const int32 p = Id - 600;
+		NoticeStr = (PG && PG->BuyPart(p)) ? FString::Printf(TEXT("Unlocked: %s part."), FCProg::Part(p).Name) : FString(TEXT("Not enough points."));
+	}
+	else if (Id == 700)
+	{
+		bShowProg = !bShowProg;
+		if (ProgBox) ProgBox->SetVisibility(bShowProg ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+	}
+	Recompute();
+}
+
+void UFCWeaponEditorWidget::RefreshProgPanel()
+{
+	const UObject* Ctx = Pawn.IsValid() ? static_cast<const UObject*>(Pawn.Get()) : static_cast<const UObject*>(this);
+	const UFCProgression* PG = UFCProgression::Get(Ctx);
+	if (!PG) return;
+	const int32 Pts = PG->GetPoints();
+	if (PointsText) PointsText->SetText(FText::FromString(FString::Printf(TEXT("Points: %d   (in upgrades: %d, respec is free)"), Pts, PG->GetUpgradeSpent())));
+	for (int32 u = 0; u < FCProg::NumUpgrades; ++u)
+	{
+		const int32 C = PG->NextCost(u);
+		if (UpgradeTexts.IsValidIndex(u) && UpgradeTexts[u]) UpgradeTexts[u]->SetText(FText::FromString(PG->GetUpgradeLine(u)));
+		if (UpgradeBtnTexts.IsValidIndex(u) && UpgradeBtnTexts[u]) UpgradeBtnTexts[u]->SetText(FText::FromString(C < 0 ? FString(TEXT("MAX")) : FString::Printf(TEXT("+ %d"), C)));
+		if (UpgradeBtns.IsValidIndex(u) && UpgradeBtns[u]) UpgradeBtns[u]->SetIsEnabled(C >= 0 && C <= Pts);
+	}
+	bool bAnyLocked = false;
+	for (int32 c = 1; c < FCProg::NumCores; ++c)
+		if (UnlockCoreBtns.IsValidIndex(c) && UnlockCoreBtns[c])
+		{
+			const bool bLocked = !PG->IsCoreUnlocked(c);
+			bAnyLocked |= bLocked;
+			UnlockCoreBtns[c]->SetVisibility(bLocked ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+			UnlockCoreBtns[c]->SetIsEnabled(FCProg::Core(c).UnlockCost <= Pts);
+		}
+	for (int32 p = 0; p < FCProg::NumParts; ++p)
+		if (UnlockPartBtns.IsValidIndex(p) && UnlockPartBtns[p])
+		{
+			const bool bLocked = !PG->IsPartUnlocked(p);
+			bAnyLocked |= bLocked;
+			UnlockPartBtns[p]->SetVisibility(bLocked ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+			UnlockPartBtns[p]->SetIsEnabled(FCProg::Part(p).UnlockCost <= Pts);
+		}
+	if (UnlockHint) UnlockHint->SetVisibility(bAnyLocked ? ESlateVisibility::Collapsed : ESlateVisibility::Visible);
+	if (ChallengeText)
+	{
+		FString S;
+		for (int32 c = 0; c < FCProg::NumChallenges; ++c) { if (c) S += TEXT("\n"); S += PG->GetChallengeLine(c); }
+		ChallengeText->SetText(FText::FromString(S));
+	}
+	for (int32 p = 0; p < PartBtns.Num(); ++p)
+		if (PartBtns[p])
+		{
+			PartBtns[p]->SetVisibility(PG->IsPartUnlocked(p) ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+			StyleBtn(PartBtns[p], Brush == 6 + p);
+		}
+	for (int32 c = 0; c < CoreBtns.Num(); ++c)
+		if (CoreBtns[c])
+		{
+			const bool bOpen = PG->IsCoreUnlocked(c);
+			CoreBtns[c]->SetIsEnabled(bOpen);
+			if (CoreBtnTexts.IsValidIndex(c) && CoreBtnTexts[c]) CoreBtnTexts[c]->SetText(FText::FromString(bOpen ? FString(FCProg::Core(c).Key) : FString::Printf(TEXT("%s (locked)"), FCProg::Core(c).Key)));
+			StyleBtn(CoreBtns[c], PendingCore == c);
+		}
+	StyleBtn(ProgToggleBtn, bShowProg);
 }
 
 void UFCWeaponEditorWidget::OpenFor(AFCPencilCharacter* P)
@@ -469,6 +652,8 @@ void UFCWeaponEditorWidget::OpenFor(AFCPencilCharacter* P)
 	NoticeStr.Reset();
 	UndoStack.Reset();
 	Brush = 1; bHeat = true;
+	{ const UFCProgression* PG = UFCProgression::Get(P ? static_cast<const UObject*>(P) : static_cast<const UObject*>(this)); PendingCore = PG ? (int32)PG->GetCore() : 0; }  // [H3]
+	if (ProgBox) ProgBox->SetVisibility(bShowProg ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);  // [H3]
 	LoadPresetsFromDisk();
 	if (P && P->Weapon && P->Weapon->Art.Num()) LoadRows(P->Weapon->Art);
 	else LoadRows(TArray<FString>());
@@ -500,6 +685,7 @@ void UFCWeaponEditorWidget::LoadRows(const TArray<FString>& Rows)
 		{
 			uint8 V = 0;
 			switch (Rows[r][c]) { case 'w': V = 1; break; case 'g': V = 2; break; case 'b': V = 3; break; case 'k': V = 5; break; case 'H': V = 2; Handle = FIntPoint(R0 + r, C0 + c); break; default: break; }
+			if (!V) { const int32 WV = AFCDotWeapon::ValOfChar(Rows[r][c]); if (WV >= 5) V = (uint8)(WV + 1); }  // [H3] parts
 			Cells[(R0 + r) * N + C0 + c] = V;
 		}
 }
@@ -516,6 +702,7 @@ TArray<FString> UFCWeaponEditorWidget::GridToRows() const
 			TCHAR Ch = '.';
 			if (Handle.X == y && Handle.Y == x) Ch = 'H';
 			else if (V == 1) Ch = 'w'; else if (V == 2) Ch = 'g'; else if (V == 3) Ch = 'b'; else if (V == 5) Ch = 'k';
+			else if (V >= 6) Ch = AFCDotWeapon::CharOfVal(V - 1);  // [H3] parts
 			S.AppendChar(Ch);
 		}
 		Rows.Add(S);
@@ -568,7 +755,7 @@ void UFCWeaponEditorWidget::SetCell(int32 X, int32 Y, int32 V)
 	if (V == 5) { PlaceCore(X, Y); return; }
 	if (V <= 0 && Cells[Y * N + X] == 5) { RemoveCore(); return; }
 	if (V <= 0) { Cells[Y * N + X] = 0; if (bIsHandle) Handle = FIntPoint(-1, -1); }
-	else if (V >= 4) { Cells[Y * N + X] = 2; Handle = FIntPoint(Y, X); }  // previous handle cell stays as a gray dot
+	else if (V == 4 || V > 11) { Cells[Y * N + X] = 2; Handle = FIntPoint(Y, X); }  // previous handle cell stays as a gray dot ([H3] 6..11 = parts)
 	else if (!bIsHandle) Cells[Y * N + X] = (uint8)V;
 }
 
@@ -643,6 +830,14 @@ bool UFCWeaponEditorWidget::Validate(FString& Reason) const
 	if (Disconnected > 0) { Reason = FString::Printf(TEXT("%d dot(s) not connected to the handle (X)."), Disconnected); return false; }
 	if (Dots > MaxDots) { Reason = FString::Printf(TEXT("Too many dots: %d / %d."), Dots, MaxDots); return false; }
 	if (TotalMass > MaxWeight + 0.001f) { Reason = FString::Printf(TEXT("Too heavy: %.1f / %.1f kg."), TotalMass, MaxWeight); return false; }
+	// [H3] special parts: max count + unlocked
+	const UFCProgression* PG = UFCProgression::Get(Pawn.IsValid() ? static_cast<const UObject*>(Pawn.Get()) : static_cast<const UObject*>(this));
+	for (int32 p = 0; p < FCProg::NumParts; ++p)
+	{
+		const FFCPartDef& D = FCProg::Part(p);
+		if (PartCount[p] > D.MaxCount) { Reason = FString::Printf(TEXT("Max %d %s part."), D.MaxCount, D.Name); return false; }
+		if (PartCount[p] > 0 && PG && !PG->IsPartUnlocked(p)) { Reason = FString::Printf(TEXT("%s part is locked."), D.Name); return false; }
+	}
 	return true;
 }
 
@@ -684,21 +879,15 @@ void UFCWeaponEditorWidget::Recompute()
 	int32 CoreN = 0;
 	for (uint8 V : Cells) { if (V == 5) ++CoreN; else if (V) ++Dots; }
 	bHasCore = CoreN > 0; if (bHasCore) Dots += CoreCost;
-	if (Handle.X >= 0 && Cells[Handle.X * N + Handle.Y])
+	// [H3] progression limits + part counts
 	{
-		TArray<FIntPoint> Stack; Stack.Add(Handle); Reach[Handle.X * N + Handle.Y] = 1;
-		while (Stack.Num())
-		{
-			const FIntPoint P = Stack.Pop();
-			static const FIntPoint D[4] = { {1, 0}, {-1, 0}, {0, 1}, {0, -1} };
-			for (const FIntPoint& d : D)
-			{
-				const int32 r = P.X + d.X, c = P.Y + d.Y;
-				if (r < 0 || c < 0 || r >= N || c >= N || !Cells[r * N + c] || Reach[r * N + c]) continue;
-				Reach[r * N + c] = 1; Stack.Add(FIntPoint(r, c));
-			}
-		}
+		const UFCProgression* PG = UFCProgression::Get(Pawn.IsValid() ? static_cast<const UObject*>(Pawn.Get()) : static_cast<const UObject*>(this));
+		if (PG) { MaxWeight = PG->WeightLimit(); MaxDots = PG->MaxDots(); }
+		for (int32& C : PartCount) C = 0;
+		for (uint8 V : Cells) if (V >= 6 && V < 6 + FCProg::NumParts) ++PartCount[V - 6];
 	}
+	// Connectivity: 4-neighbourhood flood fill from the handle; [H3] thread cells also link cells up to 3 away.
+	AFCDotWeapon::FloodConnect(N, N, [this](int32 r, int32 c) { return WeaponValOf(Cells[r * N + c]); }, Handle, Reach, true);
 	for (int32 i = 0; i < N * N; ++i) if (Cells[i] && !Reach[i]) ++Disconnected;
 
 	// Physics via the same code as the in-game weapon.
@@ -706,14 +895,14 @@ void UFCWeaponEditorWidget::Recompute()
 	const TArray<FString> Rows = GridToRows();
 	bHasStats = Handle.X >= 0 && Dots > 0 && AFCDotWeapon::ComputeProps(Rows, P);
 	TotalMass = 0.f;
-	for (uint8 V : Cells) TotalMass += AFCDotWeapon::CellMassTable[V == 5 ? 4 : V];
+	for (uint8 V : Cells) TotalMass += AFCDotWeapon::CellMassTable[FMath::Clamp(WeaponValOf(V), 0, 10)];  // [H3] parts
 	HeatT.Init(0.f, N * N);
 	PrevCells.Reset(); PrevReachCm = 0.f; bHasDelta = false;
 	FString RawShort;
 	if (bHasStats)
 	{
 		FVector2D Sum = FVector2D::ZeroVector;
-		for (int32 y = 0; y < N; ++y) for (int32 x = 0; x < N; ++x) { const float m = AFCDotWeapon::CellMassTable[Cells[y * N + x] == 5 ? 4 : Cells[y * N + x]]; Sum += FVector2D(x + 0.5f, y + 0.5f) * m; }
+		for (int32 y = 0; y < N; ++y) for (int32 x = 0; x < N; ++x) { const float m = AFCDotWeapon::CellMassTable[FMath::Clamp(WeaponValOf(Cells[y * N + x]), 0, 10)]; /* [H3] */ Sum += FVector2D(x + 0.5f, y + 0.5f) * m; }
 		COMCell = TotalMass > 0.f ? Sum / TotalMass : FVector2D::ZeroVector;
 
 		const AFCPencilCharacter* PC = Pawn.Get();
@@ -739,12 +928,12 @@ void UFCWeaponEditorWidget::Recompute()
 		// Preview silhouette: cell offsets from the handle, rotated so the tip lies on +X (same maths as ComputeProps).
 		PrevReachCm = P.Reach * 100.f;
 		const float Cm = AFCDotWeapon::CellCm;
-		for (int32 y = 0; y < N; ++y)
-			for (int32 x = 0; x < N; ++x)
+		for (int32 py = 0; py < N; ++py)
+			for (int32 px = 0; px < N; ++px)
 			{
-				const uint8 V = Cells[y * N + x];
+				const uint8 V = Cells[py * N + px];
 				if (!V) continue;
-				const FVector2f d((x - Handle.Y) * Cm, (Handle.X - y) * Cm);
+				const FVector2f d((px - Handle.Y) * Cm, (Handle.X - py) * Cm);
 				PrevCells.Add({ FVector2f(d.X * P.Cp + d.Y * P.Sp, -d.X * P.Sp + d.Y * P.Cp), V });
 			}
 
@@ -774,6 +963,20 @@ void UFCWeaponEditorWidget::Recompute()
 	const bool bOk = Validate(Reason);
 	ConstraintStr = bOk ? TEXT("OK - ready to apply.") : TEXT("Cannot apply: ") + Reason;
 	if (bHasCore) { StatsStr += TEXT("\nCore: Nekormancer - cats join your hits"); ConstraintStr += TEXT("\nCore: Nekormancer - cats join your hits"); }
+	// [H3] weapon core + special parts summary
+	if (PendingCore > 0)
+	{
+		const FFCCoreDef& CD = FCProg::Core(PendingCore);
+		StatsStr += FString::Printf(TEXT("\n%s: %s"), CD.Name, CD.Desc);
+		ConstraintStr += FString::Printf(TEXT("\n%s: %s"), CD.Name, CD.Desc);
+	}
+	for (int32 p = 0; p < FCProg::NumParts; ++p)
+		if (PartCount[p] > 0)
+		{
+			const FFCPartDef& PD = FCProg::Part(p);
+			StatsStr += FString::Printf(TEXT("\n%s x%d: %s %s"), PD.Name, PartCount[p], PD.Desc, PD.Downside);
+			ConstraintStr += FString::Printf(TEXT("\n%s x%d: %s"), PD.Name, PartCount[p], PD.Downside);
+		}
 	if (NoticeStr.Len()) ConstraintStr += TEXT("\n") + NoticeStr;
 	if (BrushBtns.IsValidIndex(5) && BrushBtns[5])
 	{
@@ -795,6 +998,7 @@ void UFCWeaponEditorWidget::Recompute()
 	for (int32 i = 0; i < BrushBtns.Num(); ++i) StyleBtn(BrushBtns[i], i == Brush);
 	for (int32 i = 0; i < SlotBtns.Num(); ++i) StyleBtn(SlotBtns[i], i == ActiveSlot);
 	StyleBtn(HeatBtn, bHeat);
+	RefreshProgPanel();  // [H3]
 }
 
 bool UFCWeaponEditorWidget::EditorApply()
@@ -804,6 +1008,7 @@ bool UFCWeaponEditorWidget::EditorApply()
 	if (!Validate(Reason)) { UE_LOG(LogTemp, Log, TEXT("FC editor: apply refused: %s"), *Reason); return false; }
 	AFCPencilCharacter* P = Pawn.Get();
 	if (!P) return false;
+	if (UFCProgression* PG = UFCProgression::Get(P)) PG->SetCore(PendingCore);  // [H3] equip the selected core
 	P->ApplyWeaponArt(GridToRows(), TEXT("Custom"));
 	P->CloseWeaponEditor();
 	return true;

@@ -7,6 +7,7 @@
 #include "FCHittable.h"
 #include "FCHUDWidget.h"
 #include "FCUIStyle.h"
+#include "FCTelegraph.h"
 #include "Components/SphereComponent.h"
 #include "Engine/Texture2D.h"
 #include "Kismet/GameplayStatics.h"
@@ -45,6 +46,40 @@ void AFCCat::FaceDir(const FVector& D)
 }
 
 void AFCCat::Init(AFCNekormancerProp* InBoss, const FVector& InSpawn, const FVector& InBait, float InTelegraphTime)
+{
+	InitEx(InBoss, InSpawn, InBait, InTelegraphTime, FFCCatOpts());
+}
+
+// [H6] options + lane zone (the drawn lane == the hit test: player body vs the cat's swept circle of radius Opts.Radius)
+void AFCCat::InitEx(AFCNekormancerProp* InBoss, const FVector& InSpawn, const FVector& InBait, float InTelegraphTime, const FFCCatOpts& InOpts)
+{
+	Opts = InOpts;
+	Opts.Radius = FMath::Max(20.f, Opts.Radius);
+	if (Opts.Speed > 0.f) DashSpeed = Opts.Speed;
+	PlayerHitRadius = Opts.Radius;
+	if (HitSphere) HitSphere->SetSphereRadius(Opts.Radius);
+	if (Sprite && !FMath::IsNearlyEqual(Opts.Scale, 1.f)) Sprite->SetScaleMul(FVector2D(Opts.Scale, Opts.Scale));
+	RestTint = Opts.bParryable ? FLinearColor(1.f, 0.82f, 0.35f, 1.f) : FLinearColor(0.58f, 0.58f, 0.64f, 1.f);  // gold = parry, grey = dodge
+	InitLegacy(InBoss, InSpawn, InBait, InTelegraphTime);
+	if (Sprite) Sprite->SetTint(RestTint);
+	RegisterZone();
+}
+
+void AFCCat::RegisterZone()
+{
+	FFCTelegraph::Remove(ZoneId);
+	const FVector End = BaitPt + Dir * Opts.Overshoot;
+	const float Travel = FVector::Dist(FVector(SpawnPt.X, 0.f, SpawnPt.Z), FVector(End.X, 0.f, End.Z)) / FMath::Max(100.f, DashSpeed);
+	ZoneId = FFCTelegraph::Add(this, FFCZone::MakeBeam(SpawnPt, End, Opts.Radius, FMath::Max(0.05f, TelegraphTime), Travel, SpawnPt.Y, Opts.bParryable));
+}
+
+void AFCCat::EndPlay(const EEndPlayReason::Type Reason)
+{
+	FFCTelegraph::Remove(ZoneId); ZoneId = 0;
+	Super::EndPlay(Reason);
+}
+
+void AFCCat::InitLegacy(AFCNekormancerProp* InBoss, const FVector& InSpawn, const FVector& InBait, float InTelegraphTime)
 {
 	Boss = InBoss;
 	SpawnPt = InSpawn; BaitPt = InBait; TelegraphTime = InTelegraphTime;
@@ -86,6 +121,7 @@ void AFCCat::ReceiveFCHit(float Damage, int32 Stage, const FVector& HitDir)
 {
 	if (bFriendly || State == EState::Telegraph || bSwatted) return;
 	bSwatted = true; Sprite->SetFlash(1.f); SetLifeSpan(0.07f);
+	FFCTelegraph::Remove(ZoneId); ZoneId = 0;
 	UFCHUDWidget::NotifyText(GetActorLocation() + FVector(0, 0, 150.f), TEXT("SWAT!"), FCUI::ColLine, 0.8f);
 
 }
@@ -132,16 +168,14 @@ void AFCCat::Tick(float DeltaTime)
 	if (State == EState::Telegraph)
 	{
 		const float A = FMath::Clamp(StateT / FMath::Max(0.01f, TelegraphTime), 0.f, 1.f);
+		// [H6] lane drawn by the FCTelegraph zone (registered in InitEx); the cat itself pulses its gold / grey colour.
 		const float Pulse = 0.5f + 0.5f * FMath::Sin(StateT * (16.f + 30.f * A));
-		const FColor Col = FLinearColor(1.f, 0.15f * (1.f - Pulse), 0.02f, 1.f).ToFColor(true);
-		const FVector From = SpawnPt + FVector(0, 40.f, 0), To = BaitPt + Dir * 600.f + FVector(0, 40.f, 0);
-		DrawDebugLine(GetWorld(), From, To, Col, false, 0.f, SDPG_Foreground, 6.f + 14.f * Pulse * (0.3f + A));
-		Sprite->SetTint(FMath::Lerp(FLinearColor::White, FLinearColor(1.f, 0.3f, 0.02f, 1.f), 0.3f + 0.5f * Pulse));
+		Sprite->SetTint(FMath::Lerp(RestTint, FLinearColor::White, 0.5f * Pulse));
 		if (StateT >= TelegraphTime)
 		{
 			State = EState::Dash; StateT = 0.f;
 			Vel = Dir * DashSpeed;
-			Sprite->SetTint(FLinearColor::White);
+			Sprite->SetTint(RestTint);
 			HitSphere->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
 		}
 		return;
@@ -155,17 +189,14 @@ void AFCCat::Tick(float DeltaTime)
 	{
 		if (P && !bHitPlayer)
 		{
-			const FVector PL = P->GetActorLocation();
-			const FVector Seg = Next - Prev;
-			const float L2 = Seg.SizeSquared();
-			const float T = L2 > KINDA_SMALL_NUMBER ? FMath::Clamp(FVector::DotProduct(PL - Prev, Seg) / L2, 0.f, 1.f) : 0.f;
-			const FVector Closest = Prev + Seg * T;
-			if (FVector(Closest.X - PL.X, 0.f, Closest.Z - PL.Z).Size() < PlayerHitRadius + 30.f)
+			// [H6] player body (capsule) vs the swept cat circle: the same model + radius as the drawn lane.
+			if (FFCTelegraph::PlayerTouchesSegment(P, Prev, Next, Opts.Radius))
 			{
 				float Stagger = 0.f;
-				if (P->Swing && P->Swing->IsParryWindowActive() && P->Swing->TryParry(this, Stagger))
+				if (Opts.bParryable && P->Swing && P->Swing->IsParryWindowActive() && P->Swing->TryParry(this, Stagger))
 				{
 					bReflected = true; State = EState::Reflected; StateT = 0.f; Age = 0.f;
+					FFCTelegraph::Remove(ZoneId); ZoneId = 0;  // [H6]
 					FVector Target = Boss.IsValid() ? Boss->GetBodyCenter() : Prev - Dir * 1000.f;
 					Vel = FVector(Target.X - Next.X, 0.f, Target.Z - Next.Z).GetSafeNormal() * ReflectSpeed;
 					if (Vel.IsNearlyZero()) Vel = -Dir * ReflectSpeed;
@@ -182,14 +213,14 @@ void AFCCat::Tick(float DeltaTime)
 				}
 			}
 		}
-		if (FVector::DotProduct(Next - BaitPt, Dir) > 600.f || Age > 8.f) Destroy();
+		if (FVector::DotProduct(Next - BaitPt, Dir) > Opts.Overshoot || Age > 8.f) Destroy();
 		return;
 	}
 
 	// Reflected: fly into the boss body.
 	if (Boss.IsValid() && Boss->OverlapsBody(Next, 60.f))
 	{
-		Boss->CatImpact(Next, Vel.GetSafeNormal());
+		Boss->CatImpact(Next, Vel.GetSafeNormal(), Opts.ReflectDamage, Opts.ReflectStagger);
 		Destroy();
 		return;
 	}

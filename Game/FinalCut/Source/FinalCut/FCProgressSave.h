@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "GameFramework/SaveGame.h"
+#include "FCProgression.h"  // [H3] FFCProgressionData
 #include "FCProgressSave.generated.h"
 
 /** Persistent progress: best (lowest) take that cleared Scene 1, and whether the rehearsal was ever completed. */
@@ -20,4 +21,6 @@ public:
 	/** Scene 2 (Malttugi, Lvl_Madang): best take that cleared it (0 = not yet) + cleared flag (ending seen). */
 	UPROPERTY() int32 BestTakeScene2 = 0;
 	UPROPERTY() bool bScene2Cleared = false;
+	/** [H3] Points, upgrades, unlocks, challenges, equipped core (owned by UFCProgression; SaveProgress copies it in). */
+	UPROPERTY() FFCProgressionData Prog;
 };

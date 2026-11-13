@@ -2,6 +2,7 @@
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
 #include "Containers/Ticker.h"
+#include "FCHitInfo.h"
 #include "FCSwingComponent.generated.h"
 
 class AFCDotWeapon;
@@ -36,7 +37,8 @@ public:
 	/** Called by an attacker during its strike. Returns true (and the stagger time) if the parry window is open. */
 	bool TryParry(AActor* Attacker, float& OutStagger);
 	bool IsParryWindowActive() const { return State == EFCSwingState::Guard && GuardPhase == 1; }
-	float ParryWindowLen() const { return FMath::Lerp(0.14f, 0.26f, ParryT()); }
+	/** [H3] + parry upgrade, x1.5 with the sword core. */
+	float ParryWindowLen() const;
 	float ParryRecoveryLen() const { return FMath::Lerp(0.20f, 0.45f, ParryT()); }
 	FString GetStateText() const;
 	float ParryT() const;
@@ -107,7 +109,58 @@ public:
 
 	UPROPERTY() TObjectPtr<AFCDotWeapon> Weapon;
 
+	// ---------------- [H3] cores / parts / progression ----------------
+	/** Re-read core (progression), upgrade multipliers and the weapon's special parts. Called from ResetToRest. */
+	void RefreshLoadout();
+	uint8 GetCore() const { return CoreId; }
+	/** State text + core / attack kind / combo / stance / parts (test hook GetSwingStateText). */
+	FString GetDebugText() const;
+	bool IsCounterStance() const { return bStance; }
+	EFCAttackKind GetAttackKind() const { return Kind; }
+	/** Launcher projectile hit (FCLauncherShot). */
+	void DealLauncherHit(AActor* T, float Dmg, const FVector& Dir, const FVector& Pt);
+	UPROPERTY(EditAnywhere, Category = "Core") float DaggerSpeedMul = 3.f;
+	UPROPERTY(EditAnywhere, Category = "Core") float DaggerDamageMul = 0.6f;    // per combo hit (3x speed alone = x1.93 damage)
+	UPROPERTY(EditAnywhere, Category = "Core") float SwordParryMul = 1.5f;
+	UPROPERTY(EditAnywhere, Category = "Core") float StanceMaxTime = 1.0f;
+	UPROPERTY(EditAnywhere, Category = "Core") float CounterDamageMul = 1.5f;
+	UPROPERTY(EditAnywhere, Category = "Core") float HammerSlamMul = 1.25f;
+	UPROPERTY(EditAnywhere, Category = "Core") float AxeBleedFrac = 0.35f;
+	UPROPERTY(EditAnywhere, Category = "Core") float BleedTime = 3.f;
+	UPROPERTY(EditAnywhere, Category = "Core") int32 BleedTicks = 6;
+	UPROPERTY(EditAnywhere, Category = "Core") float ThrustCm = 60.f;
+	UPROPERTY(EditAnywhere, Category = "Core") float DashThrustCm = 85.f;
+	UPROPERTY(EditAnywhere, Category = "Core") float ThrustDamageMul = 0.8f;    // vs the equivalent tap swing
+	UPROPERTY(EditAnywhere, Category = "Core") float DashThrustDamageMul = 1.3f;
+	UPROPERTY(EditAnywhere, Category = "Core") float DashSpeed = 1800.f;        // cm/s launch (~1.5-2 m)
+	UPROPERTY(EditAnywhere, Category = "Parts") float EchoDelay = 0.5f;
+	UPROPERTY(EditAnywhere, Category = "Parts") float EchoDamageMul = 0.5f;
+	UPROPERTY(EditAnywhere, Category = "Parts") float EchoRecoverAdd = 0.08f;
+	UPROPERTY(EditAnywhere, Category = "Parts") float BoosterSpeedMul = 1.3f;
+	UPROPERTY(EditAnywhere, Category = "Parts") float BoosterRecoil = 700.f;
+	UPROPERTY(EditAnywhere, Category = "Parts") float LauncherInterval = 4.f;
+	UPROPERTY(EditAnywhere, Category = "Parts") float LauncherRange = 1800.f;
+
 private:
+	// [H3]
+	void StartAttack(EFCAttackKind K);
+	void BeginCounterStance();
+	float AimAngleDeg() const;
+	void DealHit(AActor* T, const FFCHitInfo& Info, const FVector& Dir, const FVector& Pt, bool bJuice);
+	void TickExtras(float Dt);
+	void FireLauncher();
+	uint8 CoreId = 0;
+	EFCAttackKind Kind = EFCAttackKind::Tap;
+	float AtkDamageMul = 1.f, AtkCharge = 0.f, SwingTimeMul = 1.f, ChargeTimeMul = 1.f, ParryBonus = 0.f;
+	int32 ComboLeft = 0, ComboIdx = 0, ComboHits = 0;
+	TWeakObjectPtr<AActor> ComboTarget;
+	bool bStance = false, bHasEcho = false, bHasBooster = false, bHasLauncher = false, bHasThread = false;
+	float ThrustOff = 0.f, ThrustStart = 0.f, ThrustFrom = 0.f, ThrustTo = 0.f, AimDeg = 0.f, ThrustTapPeak = 0.f, LauncherT = 0.f, SweepW = 0.f;
+	bool IsThrustKind() const { return Kind == EFCAttackKind::Thrust || Kind == EFCAttackKind::DashThrust; }
+	struct FBleed { TWeakObjectPtr<AActor> Target; float PerTick = 0.f, Timer = 0.f; int32 Left = 0; uint8 Core = 0; };
+	struct FEcho { TWeakObjectPtr<AActor> Target; FFCHitInfo Info; FVector Dir, Pt; float Delay = 0.f; };
+	TArray<FBleed> Bleeds;
+	TArray<FEcho> Echoes;
 	void Step(float h);
 	void StartSwing(bool bFromCharge);
 	void StartParry();

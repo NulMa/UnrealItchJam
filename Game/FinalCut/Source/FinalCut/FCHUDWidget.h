@@ -40,6 +40,8 @@ public:
 	/** Scene 2 ending: full-screen paper card "THAT'S A WRAP ON DIRECTOR'S CUT", credits, thanks, return-to-title prompt. false hides it. */
 	static void NotifyEndingCard(bool bShow = true);
 	static bool IsEndingCardShown();
+	/** [H3] Small top-right toast (challenge complete / unlock), 2.4 s, queued. */
+	static void NotifyToast(const FString& Title, const FString& Sub);
 
 	// --- Map transition (real time, unaffected by pause / time dilation) ---
 	/** Iris closes onto the player (IrisTime, ease-in), then a clapperboard slate snaps shut (SlateTime). IsTransitionOutDone() turns true afterwards; the screen then stays black + slate. */
@@ -80,6 +82,9 @@ private:
 	FString BannerText;
 	double TitleStart = -1000.0; FString TitleText, TitleSub; float TitleScaleIn = 0.15f, TitleHold = 1.2f;  // [StageShow]
 	double EndingStart = -1000.0;  // < 0 = no ending card
+	// [H3] toast queue (front = showing since ToastStart)
+	mutable TArray<TPair<FString, FString>> ToastQ;
+	mutable double ToastStart = -1000.0;
 
 	// Map transition. TransStart < 0 with state In = "begin at the next paint" (so level-load hitches do not eat the iris).
 	enum class ETrans : uint8 { None, Out, Slate, In };

@@ -9,7 +9,19 @@ class USphereComponent;
 class AFCNekormancerProp;
 class UTexture2D;
 
-/** Boss dash cat: telegraphs a red line through the player, dashes along it, can be parried back into the boss or swatted. */
+/** [H6] Per-spawn options for boss projectiles (defaults = the classic gold parryable dash cat). */
+struct FFCCatOpts
+{
+	bool bParryable = true;     // gold: parry reflects it into the boss; false = grey, dodge only
+	float Radius = 90.f;        // hit radius == drawn lane half width
+	float Speed = 0.f;          // 0 = DashSpeed
+	float Scale = 1.f;          // sprite scale (kittens < 1)
+	float Overshoot = 600.f;    // the lane continues this far past the bait point
+	float ReflectDamage = -1.f; // < 0: the boss's CatReflectDamage
+	float ReflectStagger = -1.f;// < 0: the boss tuning value
+};
+
+/** Boss dash cat: telegraphs its lane (FCTelegraph zone) through the player, dashes along it, can be parried back into the boss or swatted. */
 UCLASS()
 class AFCCat : public AActor, public IFCHittable
 {
@@ -22,6 +34,11 @@ public:
 
 	/** Spawn point (cat start), bait point (end of line), telegraph duration. */
 	void Init(AFCNekormancerProp* InBoss, const FVector& InSpawn, const FVector& InBait, float InTelegraphTime);
+	/** [H6] Init with options (parryable / radius / speed / scale / overshoot / reflect damage). */
+	void InitEx(AFCNekormancerProp* InBoss, const FVector& InSpawn, const FVector& InBait, float InTelegraphTime, const FFCCatOpts& InOpts);
+	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
+	bool IsParryable() const { return Opts.bParryable; }
+	bool IsTelegraphing() const { return State == EState::Telegraph; }
 
 	UFUNCTION(BlueprintCallable, Category = "Test") bool IsReflected() const { return bReflected; }
 	/** Friendly cat (Neko core): dashes from SpawnPt through TargetPt, damaging enemies for Damage, ignoring the player. */
@@ -51,4 +68,10 @@ private:
 	void ApplyKitSkin(const AFCNekormancerProp* InBoss);
 	bool bSpin = false;
 	float SpinDeg = 0.f;
+	// [H6]
+	FFCCatOpts Opts;
+	int32 ZoneId = 0;
+	FLinearColor RestTint = FLinearColor::White;
+	void RegisterZone();
+	void InitLegacy(AFCNekormancerProp* InBoss, const FVector& InSpawn, const FVector& InBait, float InTelegraphTime);
 };
