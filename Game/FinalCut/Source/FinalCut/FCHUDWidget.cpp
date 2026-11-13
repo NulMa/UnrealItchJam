@@ -5,6 +5,7 @@
 #include "FCNekormancerProp.h"
 #include "FCSound.h"
 #include "FCTelegraph.h"  // [H6]
+#include "Engine/Texture2D.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/CanvasPanel.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
@@ -309,10 +310,22 @@ void UFCHUDWidget::NotifyImpactFrame(const FVector& WorldPos)
 	if (UFCHUDWidget* H = Get()) { H->ImpactFramesLeft = 2; H->ImpactWorld = WorldPos; }
 }
 
-void UFCHUDWidget::NotifyParry(const FVector& WorldPos)
+// [parry FX] test aid: fc.FxTimeScale 0.1 stretches the spark burst 10x so it can be captured
+static float GFCFxTimeScale = 1.f;
+static FAutoConsoleVariableRef CVarFCFxTimeScale(TEXT("fc.FxTimeScale"), GFCFxTimeScale, TEXT("Time scale for HUD spark bursts (debug captures)."));
+
+void UFCHUDWidget::NotifyParry(const FVector& WorldPos, const FVector& ContactPos)
 {
 	if (UFCHUDWidget* H = Get())
 	{
+		if (!ContactPos.IsZero())
+		{
+			static const TCHAR* Paths[3] = { TEXT("/Game/FinalCut/UI/FX/T_ParryFlash.T_ParryFlash"), TEXT("/Game/FinalCut/UI/FX/T_ParryRing.T_ParryRing"), TEXT("/Game/FinalCut/UI/FX/T_ParrySpark.T_ParrySpark") };
+			for (int32 i = 0; i < 3; ++i)
+				if (!H->FxTex[i]) { H->FxTex[i] = LoadObject<UTexture2D>(nullptr, Paths[i]); if (H->FxTex[i]) H->FxBrush[i].SetResourceObject(H->FxTex[i]); }
+			FBurst& B = H->Bursts[H->BurstNext]; H->BurstNext = (H->BurstNext + 1) % BurstCount;
+			B.bActive = true; B.World = ContactPos; B.Start = FPlatformTime::Seconds(); B.Seed = FMath::Rand();
+		}
 		FPop P; P.bPixel = false; P.World = WorldPos; P.Text = TEXT("PARRY!"); P.Col = ColCyan; P.Size = 54; P.Life = 0.9f; P.Rise = 70.f; P.Tilt = -6.f;
 		H->AddPop(P);
 	}
@@ -563,6 +576,48 @@ void UFCHUDWidget::PaintAll(const FGeometry& G, FSlateWindowElementList& Out, in
 				const float A = t < 0.6f ? 1.f : 1.f - (t - 0.6f) / 0.4f;
 				const float Sc = Age < 0.12f ? FMath::Lerp(1.6f, 1.f, Age / 0.12f) : 1.f;
 				P.Text(Pop.Text, Font(Pop.bPixel ? EFont::Pixel : EFont::Title, Pop.Size, 2), L - FVector2f(0.f, Pop.Rise * EaseOut(t)), WithA(Pop.Col, A), FVector2f(0.5f, 0.5f), Pop.Tilt, Sc);
+			}
+	}
+
+	// ---- [parry FX] spark bursts: 4-point flash, expanding ring, 8 flying sparks (cyan-white, ~0.4 s) ----
+	if (GEngine && GEngine->GameViewport)
+	{
+		FVector2D VP; GEngine->GameViewport->GetViewportSize(VP);
+		APlayerController* PC = GetOwningPlayer();
+		auto Img = [&](int32 Idx, FVector2f C, float Size, float Rad, const FLinearColor& Col)
+		{
+			if (!FxTex[Idx] || Col.A <= 0.f || Size <= 0.f) return;
+			FSlateDrawElement::MakeRotatedBox(Out, ++P.Layer, G.ToPaintGeometry(FVector2f(Size, Size), FSlateLayoutTransform(C - FVector2f(Size, Size) * 0.5f)),
+				&FxBrush[Idx], ESlateDrawEffect::None, Rad, FVector2f(Size, Size) * 0.5f, FSlateDrawElement::RelativeToElement, Col);
+		};
+		if (PC && VP.X > 1.0 && VP.Y > 1.0)
+			for (FBurst& B : Bursts)
+			{
+				if (!B.bActive) continue;
+				const float Age = (float)(Now - B.Start) * FMath::Max(0.01f, GFCFxTimeScale);
+				if (Age >= 0.45f) { B.bActive = false; continue; }
+				FVector2D Scr;
+				if (!PC->ProjectWorldLocationToScreen(B.World, Scr, false)) continue;
+				const FVector2f C((float)(Scr.X / VP.X) * Sz.X, (float)(Scr.Y / VP.Y) * Sz.Y);
+				const float K = Sz.Y / 1080.f;
+				const FLinearColor Cy(0.55f, 0.95f, 1.f, 1.f), Wh(1.f, 1.f, 1.f, 1.f);
+				FRandomStream R(B.Seed);
+				// ring: 50 -> 380 px, fades over 0.35 s
+				const float tr = FMath::Clamp(Age / 0.35f, 0.f, 1.f);
+				Img(1, C, FMath::Lerp(50.f, 380.f, EaseOut(tr)) * K, 0.f, WithA(Cy, 0.9f * (1.f - tr)));
+				// sparks: fly out 0 -> ~170 px, shrink, fade over 0.4 s
+				const float ts = FMath::Clamp(Age / 0.4f, 0.f, 1.f);
+				for (int32 i = 0; i < 8; ++i)
+				{
+					const float Ang = (i + R.FRandRange(-0.35f, 0.35f)) * (2.f * PI / 8.f);
+					const float Dist = R.FRandRange(130.f, 240.f) * EaseOut(ts) * K;
+					Img(2, C + FVector2f(FMath::Cos(Ang), FMath::Sin(Ang)) * Dist, FMath::Lerp(96.f, 24.f, ts) * K, Ang, WithA(i % 2 ? Wh : Cy, 1.f - EaseIn(ts)));
+				}
+				// flash: big 4-point star, pops 1.4 -> 1.0 and fades in 0.22 s (45-degree twin for the first 0.1 s)
+				const float tf = FMath::Clamp(Age / 0.22f, 0.f, 1.f);
+				const float FS = 360.f * K * FMath::Lerp(1.4f, 1.f, EaseOut(tf));
+				Img(0, C, FS, R.FRandRange(-0.15f, 0.15f), WithA(Wh, 1.f - tf));
+				if (Age < 0.1f) Img(0, C, FS * 0.6f, PI * 0.25f, WithA(Cy, 1.f - Age / 0.1f));
 			}
 	}
 

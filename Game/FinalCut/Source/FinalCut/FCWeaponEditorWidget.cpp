@@ -24,6 +24,7 @@
 #include "FCProgression.h"          // [H3]
 #include "Components/WrapBox.h"     // [H3]
 #include "Components/WrapBoxSlot.h" // [H3]
+#include "Components/ScrollBox.h"
 
 using namespace FCUI;
 
@@ -385,7 +386,10 @@ void UFCWeaponEditorWidget::BuildLayout()
 	UBorder* Outline = WT->ConstructWidget<UBorder>(UBorder::StaticClass());
 	Outline->SetBrush(Solid); Outline->SetBrushColor(ColLine);
 	Outline->SetPadding(FMargin(2.f));
-	if (UCanvasPanelSlot* S = Root->AddChildToCanvas(Outline)) { S->SetAnchors(FAnchors(0.5f, 0.5f)); S->SetAlignment(FVector2D(0.5f, 0.5f)); S->SetAutoSize(true); S->SetPosition(FVector2D::ZeroVector); }
+	// [layout] top-left aligned at the screen centre; NativeTick moves it to -Base/2 once (first frame only is off-centre), so content
+	// changes (wrapped messages, unlocked parts, the Upgrades column) never shift or re-centre the panel.
+	if (UCanvasPanelSlot* S = Root->AddChildToCanvas(Outline)) { S->SetAnchors(FAnchors(0.5f, 0.5f)); S->SetAlignment(FVector2D(0.f, 0.f)); S->SetAutoSize(true); S->SetPosition(FVector2D::ZeroVector); }
+	PanelOutline = Outline; bPanelPlaced = false;
 	UBorder* Panel = WT->ConstructWidget<UBorder>(UBorder::StaticClass());
 	Panel->SetBrush(Solid); Panel->SetBrushColor(WithA(ColBg, 0.92f));
 	Panel->SetPadding(FMargin(20.f, 14.f, 20.f, 16.f));
@@ -396,6 +400,7 @@ void UFCWeaponEditorWidget::BuildLayout()
 
 	UHorizontalBox* TitleRow = WT->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
 	Main->AddChildToVerticalBox(TitleRow);
+	TitleRowW = TitleRow;
 	TitleRow->AddChildToHorizontalBox(MakeText(TEXT("EDITING ROOM"), 44, ColLine, true));
 	{
 		UTextBlock* Hint = MakeText(TEXT("Tab / Esc: close without applying      LMB paint   RMB erase   Ctrl+Z undo"), 16, ColGrayLt);
@@ -407,7 +412,8 @@ void UFCWeaponEditorWidget::BuildLayout()
 
 	// Left column: brushes, grid, tools
 	UVerticalBox* Left = WT->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
-	Cols->AddChildToHorizontalBox(Left);
+	if (UHorizontalBoxSlot* S = Cols->AddChildToHorizontalBox(Left)) S->SetVerticalAlignment(VAlign_Top);
+	LeftColW = Left;
 	UHorizontalBox* BrushRow = WT->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
 	Left->AddChildToVerticalBox(BrushRow);
 
@@ -426,6 +432,11 @@ void UFCWeaponEditorWidget::BuildLayout()
 		if (UVerticalBoxSlot* S = Left->AddChildToVerticalBox(PartRow)) S->SetPadding(FMargin(0, 2, 0, 0));
 		PartBtns.SetNum(FCProg::NumParts);
 		for (int32 p = 0; p < FCProg::NumParts; ++p) PartBtns[p] = MakeRelayBtn(FCProg::Part(p).Name, 100 + p, PartRow);
+		{	// [layout] invisible spacer button: the row keeps its height when no part is unlocked yet
+			UButton* Spacer = MakeBtn(TEXT(" "));
+			Spacer->SetVisibility(ESlateVisibility::Hidden);
+			if (UHorizontalBoxSlot* S = PartRow->AddChildToHorizontalBox(Spacer)) S->SetPadding(FMargin(2));
+		}
 		UHorizontalBox* CoreRow = WT->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
 		if (UVerticalBoxSlot* S = Left->AddChildToVerticalBox(CoreRow)) S->SetPadding(FMargin(0, 2, 0, 0));
 		if (UHorizontalBoxSlot* S = CoreRow->AddChildToHorizontalBox(MakeText(TEXT("CORE"), 16, ColGrayLt))) { S->SetPadding(FMargin(2, 0, 6, 0)); S->SetVerticalAlignment(VAlign_Center); }
@@ -457,14 +468,19 @@ void UFCWeaponEditorWidget::BuildLayout()
 	USizeBox* RBox = WT->ConstructWidget<USizeBox>(USizeBox::StaticClass());
 	RBox->SetWidthOverride(390.f);
 	RBox->SetContent(Right);
-	if (UHorizontalBoxSlot* S = Cols->AddChildToHorizontalBox(RBox)) S->SetPadding(FMargin(28, 0, 0, 0));
+	if (UHorizontalBoxSlot* S = Cols->AddChildToHorizontalBox(RBox)) { S->SetPadding(FMargin(28, 0, 0, 0)); S->SetVerticalAlignment(VAlign_Top); }
+	RightColW = RBox;
 
 	UFCStatBarsWidget* Bars = WT->ConstructWidget<UFCStatBarsWidget>(UFCStatBarsWidget::StaticClass());
 	Bars->Editor = this;
 	if (UVerticalBoxSlot* S = Right->AddChildToVerticalBox(Bars)) S->SetPadding(FMargin(0, 6, 0, 0));
 	StatsText = MakeText(TEXT(""), 14, ColGrayLt);
 	StatsText->SetAutoWrapText(true);
-	if (UVerticalBoxSlot* S = Right->AddChildToVerticalBox(StatsText)) S->SetPadding(FMargin(0, 2, 0, 8));
+	{	// [layout] fixed height (3 lines) so the preview / presets below never move
+		USizeBox* SB = WT->ConstructWidget<USizeBox>(USizeBox::StaticClass());
+		SB->SetHeightOverride(52.f); SB->SetContent(StatsText);
+		if (UVerticalBoxSlot* S = Right->AddChildToVerticalBox(SB)) S->SetPadding(FMargin(0, 2, 0, 8));
+	}
 
 	UFCWeaponPreviewWidget* Prev = WT->ConstructWidget<UFCWeaponPreviewWidget>(UFCWeaponPreviewWidget::StaticClass());
 	Prev->Editor = this;
@@ -472,7 +488,11 @@ void UFCWeaponEditorWidget::BuildLayout()
 
 	ConstraintText = MakeText(TEXT(""), 18, ColGrayLt);
 	ConstraintText->SetAutoWrapText(true);
-	if (UVerticalBoxSlot* S = Right->AddChildToVerticalBox(ConstraintText)) S->SetPadding(FMargin(0, 8, 0, 8));
+	{	// [layout] fixed height (5 lines): messages of any length keep Presets / Save / Apply in place
+		USizeBox* SB = WT->ConstructWidget<USizeBox>(USizeBox::StaticClass());
+		SB->SetHeightOverride(100.f); SB->SetContent(ConstraintText);
+		if (UVerticalBoxSlot* S = Right->AddChildToVerticalBox(SB)) S->SetPadding(FMargin(0, 8, 0, 8));
+	}
 
 	Right->AddChildToVerticalBox(MakeText(TEXT("Presets"), 16, ColGrayLt));
 	UHorizontalBox* SlotRow = WT->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
@@ -496,8 +516,10 @@ void UFCWeaponEditorWidget::BuildLayout()
 		UVerticalBox* PV = WT->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
 		USizeBox* PB = WT->ConstructWidget<USizeBox>(USizeBox::StaticClass());
 		PB->SetWidthOverride(400.f);
-		PB->SetContent(PV);
-		if (UHorizontalBoxSlot* S = Cols->AddChildToHorizontalBox(PB)) S->SetPadding(FMargin(28, 0, 0, 0));
+		UScrollBox* PScroll = WT->ConstructWidget<UScrollBox>(UScrollBox::StaticClass());  // [layout] capped to the editor height in NativeTick
+		PScroll->AddChild(PV);
+		PB->SetContent(PScroll);
+		if (UHorizontalBoxSlot* S = Cols->AddChildToHorizontalBox(PB)) { S->SetPadding(FMargin(28, 0, 0, 0)); S->SetVerticalAlignment(VAlign_Top); }
 		PB->SetVisibility(ESlateVisibility::Collapsed);
 		ProgBox = PB;
 		PV->AddChildToVerticalBox(MakeText(TEXT("UPGRADES"), 30, ColLine, true));
@@ -533,6 +555,21 @@ void UFCWeaponEditorWidget::BuildLayout()
 		ChallengeText->SetAutoWrapText(true);
 		PV->AddChildToVerticalBox(ChallengeText);
 	}
+}
+
+// [layout]
+void UFCWeaponEditorWidget::NativeTick(const FGeometry& G, float Dt)
+{
+	Super::NativeTick(G, Dt);
+	if (bPanelPlaced || !PanelOutline || !TitleRowW || !LeftColW || !RightColW) return;
+	const FVector2D T = TitleRowW->GetDesiredSize(), L = LeftColW->GetDesiredSize(), R = RightColW->GetDesiredSize();
+	if (L.X < 1.f || R.X < 1.f) return;  // not prepassed yet
+	const float ColsH = FMath::Max(L.Y, R.Y);
+	// outline 2 + panel padding (20/14/20/16) + title + 8 gap + columns (left | 28 | right)
+	const FVector2D Base(4.f + 40.f + FMath::Max(T.X, L.X + 28.f + R.X), 4.f + 30.f + T.Y + 8.f + ColsH);
+	if (UCanvasPanelSlot* S = Cast<UCanvasPanelSlot>(PanelOutline->Slot)) S->SetPosition(-Base * 0.5f);
+	if (USizeBox* PB = Cast<USizeBox>(ProgBox)) PB->SetMaxDesiredHeight(ColsH);
+	bPanelPlaced = true;
 }
 
 // [H3]

@@ -94,6 +94,7 @@ public:
 
 	virtual bool Initialize() override;
 	virtual FReply NativeOnKeyDown(const FGeometry& G, const FKeyEvent& E) override;
+	virtual void NativeTick(const FGeometry& G, float Dt) override;  // [layout] pins the panel once its base size is known
 	virtual FReply NativeOnMouseButtonDown(const FGeometry& G, const FPointerEvent& E) override { return FReply::Handled(); }
 	virtual FReply NativeOnMouseButtonUp(const FGeometry& G, const FPointerEvent& E) override { return FReply::Handled(); }
 
@@ -177,6 +178,12 @@ private:
 	UPROPERTY() TObjectPtr<UTextBlock> ChallengeText;
 	UPROPERTY() TObjectPtr<UTextBlock> UnlockHint;
 	UPROPERTY() TObjectPtr<UWidget> ProgBox;
+	// [layout] fixed panel placement: measured once (base = editing columns only), then never re-centred
+	UPROPERTY() TObjectPtr<UWidget> PanelOutline;
+	UPROPERTY() TObjectPtr<UWidget> TitleRowW;
+	UPROPERTY() TObjectPtr<UWidget> LeftColW;
+	UPROPERTY() TObjectPtr<UWidget> RightColW;
+	bool bPanelPlaced = false;
 	UPROPERTY() TObjectPtr<UButton> ProgToggleBtn;
 
 	struct FSnap { TArray<uint8> Cells; FIntPoint Handle; };

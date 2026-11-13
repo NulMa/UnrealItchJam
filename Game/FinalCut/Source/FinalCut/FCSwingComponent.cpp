@@ -189,6 +189,7 @@ void UFCSwingComponent::StartParry()
 {
 	State = EFCSwingState::Guard; GuardPhase = 1; StateTime = 0.f; Buffered = 0; Charge = 0.f;  // window opens on press
 	bStance = false; ComboLeft = 0;  // [H3]
+	FFCSound::Play2D(this, TEXT("whoosh"), 3, 0.35f, FMath::FRandRange(1.3f, 1.45f));  // guard swish: the press itself is audible
 }
 
 // [H3] Sword core hold: guard pose with an open parry window for up to StanceMaxTime; a parry inside it auto-counters.
@@ -205,7 +206,20 @@ bool UFCSwingComponent::TryParry(AActor* Attacker, float& OutStagger)
 	OutStagger = FMath::Lerp(0.4f, 1.2f, T);
 	LastHitText = TEXT("PARRY");
 	FFCSound::Play2D(this, TEXT("parry"), 5, 1.f, FMath::FRandRange(1.0f, 1.1f));
-	if (GetOwner()) UFCHUDWidget::NotifyParry(GetOwner()->GetActorLocation() + FVector(0.f, 0.f, 170.f));
+	if (AActor* O = GetOwner())
+	{
+		// contact point: in front of the pencil at weapon height, pulled toward a nearby attacker (projectiles, hands)
+		const AFCPencilCharacter* PC = Cast<AFCPencilCharacter>(O);
+		const float F = (PC && !PC->bFacingRight) ? -1.f : 1.f;
+		FVector Contact = O->GetActorLocation() + FVector(70.f * F, 0.f, 55.f);
+		if (Attacker)
+		{
+			const FVector D = Attacker->GetActorLocation() - Contact;
+			if (D.Size2D() < 250.f) Contact += FVector(D.X, 0.f, D.Z).GetClampedToMaxSize(60.f);
+		}
+		Contact.Y = O->GetActorLocation().Y;
+		UFCHUDWidget::NotifyParry(O->GetActorLocation() + FVector(0.f, 0.f, 170.f), Contact);
+	}
 	FFCSound::Play2D(this, TEXT("hit_l_thud"), 5, 0.5f, 1.f);
 	StartTimeFx(HitStopMedium, false);
 	FlashV = 1.f;

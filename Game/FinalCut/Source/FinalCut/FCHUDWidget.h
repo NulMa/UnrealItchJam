@@ -4,6 +4,7 @@
 #include "FCHUDWidget.generated.h"
 
 class AFCPencilCharacter;
+class UTexture2D;
 
 /** Developer debug text toggle (F2). Off by default. */
 extern bool GFCDebugText;
@@ -31,7 +32,8 @@ public:
 	static void NotifyBanner(const FString& Text);
 	/** [StageShow] Stamped title card (scale-in 1.3->1, slight rotation, hold, fade). Empty Title clears it. */
 	static void NotifyTitleCard(const FString& Title, const FString& Sub, float ScaleIn = 0.15f, float Hold = 1.2f);
-	static void NotifyParry(const FVector& WorldPos);
+	/** "PARRY!" pop at WorldPos; if ContactPos is set, also a spark burst there (flash + ring + sparks, Kenney Particle Pack CC0). */
+	static void NotifyParry(const FVector& WorldPos, const FVector& ContactPos = FVector::ZeroVector);
 	/** 2-frame ink / paper inversion flash (large hits, parries). Caller rate-limits. */
 	static void NotifyImpactFrame(const FVector& WorldPos);
 	/** Pooled world-to-screen number: Stage 0 small / 1 medium / 2 large. */
@@ -72,6 +74,13 @@ private:
 	TWeakObjectPtr<AFCPencilCharacter> Pawn;
 	mutable FPop Pops[PopCount];
 	mutable int32 PopNext = 0;
+	// [parry FX] spark bursts (real-time, ~0.4 s each)
+	struct FBurst { bool bActive = false; FVector World = FVector::ZeroVector; double Start = 0.0; int32 Seed = 0; };
+	static constexpr int32 BurstCount = 6;
+	mutable FBurst Bursts[BurstCount];
+	mutable int32 BurstNext = 0;
+	UPROPERTY() TObjectPtr<UTexture2D> FxTex[3];   // flash, ring, spark
+	mutable FSlateBrush FxBrush[3];
 
 	// Overlay timers (real seconds, FPlatformTime::Seconds). Negative = inactive.
 	double TakeStart = -1000.0, CutStart = -1000.0, WrapStart = -1000.0, BannerStart = -1000.0;

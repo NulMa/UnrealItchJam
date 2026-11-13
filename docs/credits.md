@@ -11,7 +11,8 @@
 ## 에셋
 | 에셋 | 출처 | 라이선스 | 사용처 |
 |---|---|---|---|
-| Impact Sounds, Interface Sounds | Kenney (kenney.nl) | CC0 | 타격·패링·피격·착지·UI 효과음 |
+| Impact Sounds, Interface Sounds | Kenney (kenney.nl) | CC0 | 타격·패링·피격·착지·UI 효과음 (패링음 parry_0~4 = impactMetal_heavy + impactPlate_heavy + impactBell_heavy 믹스, 11/13) |
+| Particle Pack (star_07, circle_01, star_04) | Kenney (kenney.nl/assets/particle-pack, OpenGameArt 미러) | CC0 | 패링 스파크 FX (RawAssets/FX/T_Parry*.png = 흰색+휘도 알파 변환) |
 | 휘두름 효과음(whoosh_0~2) | 자체 합성(ffmpeg 노이즈) | 자체 제작 | 스윙 |
 | 세트 소품 16종(묘지 울타리·비석·무덤·고목·영혼 랜턴·커튼 베이·비계·조명 마스트·모래주머니·케이블 드럼·접이식 의자·마이크 스탠드·사다리·화물) | Polyfork (polyfork.dev) | 무료 모델(표기 의무 없음, 메시 CC BY 4.0) | Nekormancer 세트·촬영장 |
 | 묘지·무대 소품 16종(유령 저택·가족 납골당·묘지 아치문·우는 천사상·관·까마귀·검은 고양이·가마솥·묘지 가로등·돌담·가시덤불·박쥐 장식·거미줄·이끼 계단·판지 실루엣·오페라 프로시니엄 아치) | Polyfork (Halloween Night, Symphony Stagecraft 키트) | 무료 모델(메시 CC BY 4.0) | Nekormancer 세트 |
